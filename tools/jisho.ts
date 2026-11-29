@@ -203,7 +203,9 @@ async function build(): Promise<void> {
           on: r.onyomi ?? [], kun: r.kunyomi ?? [],
           radical: r.radical ? { symbol: r.radical.symbol, meaning: r.radical.meaning } : null,
           parts: r.parts ?? [], jlpt: r.jlptLevel ?? "",
-          examples: [...(r.onyomiExamples ?? []).filter((x) => x.example !== k).slice(0, 2), ...(r.kunyomiExamples ?? []).filter((x) => x.example.length > 1).slice(0, 2)]
+          // Proper nouns (provinces, games, calendar terms) teach nothing at N4.
+          examples: [...(r.onyomiExamples ?? []).filter((x) => x.example !== k && plainExample(x.meaning)).slice(0, 2),
+            ...(r.kunyomiExamples ?? []).filter((x) => x.example.length > 1 && plainExample(x.meaning)).slice(0, 2)]
             .map((x) => `${x.example}|${x.reading}|${shortMeaning(x.meaning)}`),
         };
       } else missingK++;
@@ -230,20 +232,23 @@ async function build(): Promise<void> {
     if (!byReading.has(r)) byReading.set(r, []);
     byReading.get(r)!.push(w);
   }
-  // Look-alike kanji: same stroke count +-1 and at least two shared components
-  // (待/持/特 share 寺, 未/末 share everything), or one shared component and a
-  // single differing one. Only within the bank's kanji.
+  // Look-alike kanji: the same number of components, at least two of them
+  // shared and substantive, one differing at most on each side, and stroke
+  // counts within one (待/持, 未/末, 治/始). jisho's parts are radical-level,
+  // so a shared 一 or 口 alone says nothing about how two kanji look.
+  const TINY = new Set([..."一丨丶ノ乙亅二亠人儿入八冂冖冫几凵刀力勹匕匚十卜卩厂厶又口ハマヨ｜"]);
   const lookAlike = new Map<string, string[]>();
   for (const a of kanjiList) {
     const A = kanji[a]; if (!A || A.parts.length < 2) continue;
     const res: [string, number][] = [];
     for (const b of kanjiList) {
       if (a === b) continue;
-      const B = kanji[b]; if (!B || B.parts.length < 2) continue;
+      const B = kanji[b]; if (!B || B.parts.length !== A.parts.length) continue;
       if (Math.abs(A.strokes - B.strokes) > 1) continue;
-      const shared = A.parts.filter((p) => B.parts.includes(p) && p !== a && p !== b).length;
-      const diff = new Set([...A.parts, ...B.parts]).size - shared;
-      if (shared >= 1 && diff <= 2) res.push([b, shared - diff]);
+      const shared = A.parts.filter((p) => B.parts.includes(p) && p !== a && p !== b);
+      if (shared.filter((p) => !TINY.has(p)).length < 1 || shared.length < 2) continue;
+      if (A.parts.length - shared.length > 1) continue;
+      res.push([b, shared.length * 2 - Math.abs(A.strokes - B.strokes)]);
     }
     res.sort((x, y) => y[1] - x[1]);
     if (res.length) lookAlike.set(a, res.slice(0, 2).map(([b]) => b));
@@ -280,10 +285,20 @@ async function build(): Promise<void> {
   console.log("jisho-check.md written");
 }
 
+/** The first sense, split at a comma or semicolon outside brackets, notes like "-- humble --" dropped. */
 function shortMeaning(m: string): string {
-  const first = m.split(/[;,]/)[0]!.trim();
+  let depth = 0, cut = m.length;
+  for (let i = 0; i < m.length; i++) {
+    const c = m[i]!;
+    if (c === "(" || c === "（") depth++;
+    else if ((c === ")" || c === "）") && depth) depth--;
+    else if ((c === "," || c === ";") && !depth) { cut = i; break; }
+  }
+  const first = m.slice(0, cut).replace(/--.*?--/g, "").trim() || m.trim();
   return first.length > 40 ? first.slice(0, 39) + "…" : first;
 }
+
+const plainExample = (m: string) => !/^[A-Z]/.test(m) && !/\b(province|calendar|sexagenary|video game|Buddhis|era\b)/i.test(m);
 
 function sortKeys<T>(o: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
@@ -326,7 +341,7 @@ function checkReport(words: BankWord[]): string {
   const bankForms = new Set<string>();
   for (const w of words) for (const e of alts(w.expression)) for (const r of alts(w.reading)) {
     const rr = kataToHira(r);
-    for (const [ee, rx] of [[e, rr], [e.replace(/する$/, ""), rr.replace(/(.)する$/, "$1")]]) {
+    for (const [ee, rx] of [[e, rr], [e.replace(/する$/, ""), rr.replace(/(.)する$/, "$1")]] as [string, string][]) {
       bankForms.add(`${ee}\t${rx}`);
       if (isKana(ee)) bankForms.add(`*\t${rx}`);
     }

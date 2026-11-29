@@ -95,5 +95,9 @@ export default defineConfig({
     emptyOutDir: true,
     // Android System WebView is evergreen on minSdk 23+ devices with Play updates.
     target: "es2022",
+    // The kanji and stroke-order tables are ~640 KB chunks each, loaded with
+    // import() after startup (ui/kanji-panel.ts). Their size is the data, not
+    // a missed split, so the warning would only be noise.
+    chunkSizeWarningLimit: 700,
   },
 });

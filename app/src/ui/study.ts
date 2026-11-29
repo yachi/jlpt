@@ -14,6 +14,7 @@ import { h, mount, revealBlock } from "./dom";
 import { revealExtras } from "./extras";
 import { exampleBlock } from "./example";
 import { sentenceNudgeDue, SENTENCE_SETTING } from "../../../src/sentences";
+import { wordDetails, preloadWordDetails } from "./kanji-panel";
 import { getSetting, setSetting } from "../../../src/schema";
 import { getLevel, getMode, MODE_LABEL, type Ctx } from "./context";
 import { pickQuestion, nothingDue } from "./pick";
@@ -298,7 +299,8 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
         badge(q),
         h("p", { class: "instruction" }, "New word: study it. It will be tested in about ten minutes."),
         revealBlock(q.reveal, revealExtras(ctx.db), hintPolicy("teach")),
-        exampleBlock(ctx, q)),
+        exampleBlock(ctx, q),
+        wordDetails(ctx.db, q.reveal, "teach")),
       h("div", { class: "actions sticky" }, play, got));
     focusIfPointer(got);
     if (q.audioText) void say(q.audioText);
@@ -428,6 +430,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
         verdict, revealBlock(r.reveal, revealExtras(ctx.db), hint),
         // Only now, with the answer shown: see example.ts.
         exampleBlock(ctx, q),
+        wordDetails(ctx.db, r.reveal, r.correct ? "right" : "wrong"),
         h("p", { class: "muted" }, `Next review in ${r.intervalHuman}`)));
       enter(feedback.firstElementChild);
       // The verdict lands below the choices, often under the fold on a phone.
@@ -463,5 +466,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
   }
 
   next();
+  // After the first card is drawn: the kanji panel's data is ~1.3 MB.
+  preloadWordDetails();
   return cleanup;
 }
