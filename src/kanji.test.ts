@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { parseCsv } from "./bank";
+import { bankEntries } from "./bank";
 import {
   confusionsFor, examplesOutside, familyFor, kanjiOf, kataToHira, kunText, readingsFor, splitKun, strokeStart,
   whyLabel, wordKey, type KanjiIndex, type KanjiInfo, type RelatedIndex,
 } from "./kanji";
 
 const data = (f: string) => readFileSync(new URL(`../data/${f}`, import.meta.url), "utf8");
-const bank = ["n5", "n4"].flatMap((f) => parseCsv(data(`${f}.csv`)).slice(1))
-  .filter((r) => r[0] && r[1] !== undefined).map((r) => ({ expression: r[0]!, reading: r[1]! }));
+const bank = bankEntries({ n5: data("n5.csv"), n4: data("n4.csv"), wordCorrections: data("word-corrections.csv") });
 
 describe("bundled kanji data", () => {
   const kanji: KanjiIndex = JSON.parse(data("kanji.json"));

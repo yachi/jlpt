@@ -28,7 +28,7 @@ async function resumed(device) {
 /**
  * The WebView's first page can be replaced while Capacitor boots, which closes
  * the Playwright page we attached to, so keep re-attaching until the app's
- * tab bar is up. First launch also seeds 5,257 cards, slow on an emulator.
+ * tab bar is up. First launch also seeds 5,265 cards, slow on an emulator.
  */
 async function openApp(device) {
   await device.shell(`am start -W -n ${PKG}/.MainActivity`);

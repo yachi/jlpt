@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { parseCsv } from "./bank";
+import { bankEntries } from "./bank";
 import { hintPolicy, hintRuns, mnemonicFor, mnemonicForReveal, parseMnemonics, plainHint, MATURE_STABILITY_DAYS } from "./mnemonics";
 
 /** A story hint is read in one glance. An on'yomi hint is a formula (word, Jyutping, romaji) and runs longer. */
@@ -12,8 +12,8 @@ const visibleLength = (hint: string) => [...plainHint(hint)].length;
 describe("data/mnemonics.tsv", () => {
   test("every N5 and N4 word has a hint, and every hint is well-formed", async () => {
     const index = parseMnemonics(await readFile(new URL("../data/mnemonics.tsv", import.meta.url), "utf8"));
-    const rows = ["n5", "n4"].flatMap((f) => parseCsv(readFileSync(new URL(`../data/${f}.csv`, import.meta.url), "utf8")).slice(1))
-      .filter((r) => r[0] && r[1] !== undefined).map((r) => ({ expression: r[0]!, reading: r[1]! }));
+    const read = (n: string) => readFileSync(new URL(`../data/${n}`, import.meta.url), "utf8");
+    const rows = bankEntries({ n5: read("n5.csv"), n4: read("n4.csv"), wordCorrections: read("word-corrections.csv") });
     const missing = rows.filter((r) => !mnemonicFor(index, r.expression, r.reading)).map((r) => `${r.expression} ${r.reading}`);
     expect(missing).toEqual([]);
 

@@ -18,7 +18,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import JishoAPI from "unofficial-jisho-api";
-import { parseCsv } from "../src/bank";
+import { bankEntries, type BankEntry } from "../src/bank";
 
 const jisho = new JishoAPI();
 const ROOT = new URL("../", import.meta.url);
@@ -31,18 +31,12 @@ for (const d of ["words", "kanji", "n4list", "kanjivg"]) mkdirSync(new URL(d + "
 
 // ---------------------------------------------------------------- bank
 
-export interface BankWord { level: "N5" | "N4"; expression: string; reading: string; meaning: string; tags: string }
+export type BankWord = BankEntry;
 
+/** The bank as seeded: the CSVs with data/word-corrections.csv applied. */
 export function bankWords(): BankWord[] {
-  const out: BankWord[] = [];
-  for (const level of ["N5", "N4"] as const) {
-    const rows = parseCsv(readFileSync(new URL(level.toLowerCase() + ".csv", DATA), "utf8"));
-    for (const r of rows.slice(1)) {
-      if (!r[0]) continue;
-      out.push({ level, expression: r[0], reading: r[1] ?? "", meaning: r[2] ?? "", tags: r[3] ?? "" });
-    }
-  }
-  return out;
+  const read = (n: string) => readFileSync(new URL(n, DATA), "utf8");
+  return bankEntries({ n5: read("n5.csv"), n4: read("n4.csv"), wordCorrections: read("word-corrections.csv") });
 }
 
 const isHan = (c: string) => /\p{Script=Han}/u.test(c) && c !== "々" && c !== "〆";

@@ -1,5 +1,5 @@
 {
-  "note": "Identity of the item bank that data/sentences.json was built against. sha256 over id|level|expression|reading for every item, ordered by id. Derived from a fresh seed of data/n5.csv + data/n4.csv, and only valid because src/sentences.test.ts (56 hand-verified pairs) independently confirms the corpus maps correctly against that same seed.",
-  "items": 1384,
-  "fingerprint": "a5252316ea5283a11d1f3c3afbf099b6101f4b622417d78992e3a3b75f2af303"
+  "note": "Identity of the item bank that data/sentences.json was built against. sha256 over id|level|expression|reading for every item, ordered by id. Derived from a fresh seed of data/n5.csv + data/n4.csv with data/word-corrections.csv applied, and only valid because src/sentences.test.ts (56 hand-verified pairs) independently confirms the corpus maps correctly against that same seed. The corrections renamed 3 items in place and appended 2 (ids 1385-1386), so every id the corpus names still means the word it was built for.",
+  "items": 1386,
+  "fingerprint": "af97938413e4a9eae381e075c334a2360a0876e68523dbc3553f1b13b8d3276b"
 }

@@ -29,7 +29,7 @@ mode here, not an afterthought.
 
 ```fish
 cd ~/codes/jlpt
-bun run seed          # load the item bank (once) — 1,384 words, 5,257 cards
+bun run seed          # load the item bank (once) — 1,386 words, 5,265 cards
 bun run study         # go
 ```
 

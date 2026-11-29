@@ -6,17 +6,13 @@ keyed to them), and a real error goes into data/gloss-corrections.csv.
 
 Checked 1386 words.
 
-## Rows that look malformed (3)
+## Rows that look malformed (0)
 
-- N4 いただく【頂く】: expression and reading look swapped
-- N4 ごらんになる: empty reading
-- N4 かまう: empty reading
 
-## Same spelling, different reading on jisho (1)
+## Same spelling, different reading on jisho (0)
 
-- N4 真中【まんなか】: jisho reads まなか
 
-## Not found on jisho as spelled (13)
+## Not found on jisho as spelled (11)
 
 - N5 さ来年【さらいねん】
 - N5 そうして; そして【そうして; そして】
@@ -24,15 +20,13 @@ Checked 1386 words.
 - N5 ラジオカセ【ラジオカセ】
 - N4 いくら～ても【いくら～ても】
 - N4 けんかする【けんかする】
-- N4 いただく【頂く】
 - N4 けがする【けがする】
-- N4 楽む【たのしむ】
 - N4 びっくりする【びっくりする】
 - N4 ～(に) よると【～(に) よると】
 - N4 回る、回す【まわる、まわす】
 - N4 ～(に) ついて【～(に) ついて】
 
-## JLPT level differs from jisho's tag (107)
+## JLPT level differs from jisho's tag (109)
 
 jisho's tags come from Jonathan Waller's lists; neither is official (see README).
 
@@ -98,6 +92,7 @@ jisho's tags come from Jonathan Waller's lists; neither is official (see README)
 - N4 もらう【もらう】: jisho N3
 - N4 匂い【におい】: jisho N3
 - N4 ～員【～いん】: jisho N1
+- N4 頂く【いただく】: jisho N3
 - N4 もちろん【もちろん】: jisho N3
 - N4 ～だす【～だす】: jisho N5
 - N4 オーバー【オーバー】: jisho N3
@@ -143,11 +138,10 @@ jisho's tags come from Jonathan Waller's lists; neither is official (see README)
 - N4 ～目【～め】: jisho N5
 - N4 輸出【ゆしゅつする】: jisho N3
 - N4 嬉しい【うれしい】: jisho N3
+- N4 かまう【かまう】: jisho N3
 
-## On jisho's N4 list but not in the bank (12)
+## On jisho's N4 list but not in the bank (9)
 
-- 楽しむ【たのしむ】
-- 真ん中【まんなか】
 - 引き出す【ひきだす】
 - 回る【まわる】
 - 付く【つく】
@@ -156,5 +150,4 @@ jisho's tags come from Jonathan Waller's lists; neither is official (see README)
 - けど【けど】
 - 泳ぎ方【およぎかた】
 - ハンドバッグ【ハンドバッグ】
-- ご覧になる【ごらんになる】
 - 二階建て【にかいだて】

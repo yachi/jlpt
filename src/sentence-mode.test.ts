@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb, setSetting, ROOT, type Mode } from "./db";
-import { seed, shortMeaning, distractors, parseCsv, type Item } from "./bank";
+import { seed, shortMeaning, distractors, parseCsv, bankEntries, type Item } from "./bank";
 import { buildQuestion, grade, nextQuestion, slowThresholdFor, ratingFor, SLOW_MS } from "./quiz";
 import {
   importSentences, pickSentence, recomputeUnheard, unheardDrift, sentenceCoverage,
@@ -76,13 +76,10 @@ describe("the bank identity guard", () => {
     // after the row came back. ON CONFLICT DO NOTHING gives the late arrival an
     // id at the END, so every word after it keeps an id that now names its
     // neighbour. Measured on the real CSVs: 1184 of 1384 ids move.
-    const all: { level: string; cells: string[] }[] = [];
-    for (const level of ["N5", "N4"] as const) {
-      const rows = parseCsv(await Bun.file(join(ROOT, "data", `${level.toLowerCase()}.csv`)).text());
-      for (const cells of rows.slice(1)) {
-        if (cells.length >= 3 && cells[0] && cells[1] && cells[2]) all.push({ level, cells });
-      }
-    }
+    // seed()'s own row list: the CSVs with word-corrections.csv applied.
+    const read = (n: string) => Bun.file(join(ROOT, "data", n)).text();
+    const all = bankEntries({ n5: await read("n5.csv"), n4: await read("n4.csv"), wordCorrections: await read("word-corrections.csv") })
+      .map((w) => ({ level: w.level, cells: [w.expression, w.reading, w.meaning] }));
     const skewed = openDb(":memory:");
     insertItems(skewed, all.filter((_, i) => i !== 200));  // the old CSV
     insertItems(skewed, all);                              // the upgrade

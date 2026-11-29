@@ -23,6 +23,7 @@ export function bankFiles(): BankFiles {
     n4: read("n4.csv"),
     glossCorrections: read("gloss-corrections.csv"),
     falseFriends: read("false-friends.txt"),
+    wordCorrections: read("word-corrections.csv"),
   };
 }
 
