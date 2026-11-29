@@ -28,7 +28,7 @@ async function resumed(device) {
 /**
  * The WebView's first page can be replaced while Capacitor boots, which closes
  * the Playwright page we attached to, so keep re-attaching until the app's
- * tab bar is up. First launch also seeds 5,257 cards, slow on an emulator.
+ * tab bar is up. First launch also seeds 5,265 cards, slow on an emulator.
  */
 async function openApp(device) {
   await device.shell(`am start -W -n ${PKG}/.MainActivity`);
@@ -95,6 +95,34 @@ async function expectLeavesApp(device, page, button, name, shot) {
   if (!/[\u4e00-\u9fff]/.test(yue)) throw new Error(`Cantonese line has no Chinese: "${yue}"`);
   fs.writeFileSync(`${OUT}/01b-reveal-romaji-cantonese.png`, await device.screenshot());
 
+  // Word details on a real phone: the imported Tatoeba sentence under the
+  // reveal, and, on the first kanji word, the kanji panel with its stroke
+  // animation (lazy chunks) and the don't-mix-up list. "Got it" walks the
+  // teach cards until a word with kanji comes up.
+  const example = page.locator(".example").first();
+  await example.waitFor({ timeout: 30_000 });
+  log(`example sentence: ${(await example.innerText()).replace(/\s+/g, " ")}`);
+  let panel = page.locator("details.kanji-panel");
+  for (let i = 0; i < 8 && !(await panel.count()); i++) {
+    await page.getByRole("button", { name: "Got it" }).click();
+    await sleep(1500);
+  }
+  await panel.first().waitFor({ timeout: 20_000 });
+  await page.locator(".kj-meaning").first().waitFor({ timeout: 20_000 });
+  log(`teach card: ${(await page.locator("section.card").first().innerText()).replace(/\s+/g, " ").slice(0, 300)}`);
+  await sleep(600);
+  fs.writeFileSync(`${OUT}/01c-teach-example-kanji.png`, await device.screenshot());
+  await panel.first().scrollIntoViewIfNeeded();
+  await sleep(4000);
+  fs.writeFileSync(`${OUT}/01d-kanji-panel.png`, await device.screenshot());
+  const confuse = page.locator("details", { hasText: "Don't mix up" });
+  if (await confuse.count()) {
+    await confuse.first().scrollIntoViewIfNeeded();
+    await sleep(500);
+    log(`don't mix up: ${(await confuse.first().innerText()).replace(/\s+/g, " ")}`);
+    fs.writeFileSync(`${OUT}/01e-dont-mix-up.png`, await device.screenshot());
+  }
+
   // Settings: the diagnosis line comes from the native status() call, so a
   // non-empty engine list here also proves the <queries> visibility fix.
   await page.getByRole("button", { name: /Settings/ }).click();
@@ -105,6 +133,14 @@ async function expectLeavesApp(device, page, button, name, shot) {
   fs.writeFileSync(`${OUT}/02-settings.png`, await device.screenshot());
   const details = page.locator("section.card", { hasText: "Romaji" });
   log(`settings word details: ${(await details.innerText({ timeout: 5_000 })).replace(/\s+/g, " ")}`);
+  await details.scrollIntoViewIfNeeded();
+  await sleep(500);
+  fs.writeFileSync(`${OUT}/02b-settings-word-details.png`, await device.screenshot());
+  const credits = page.getByRole("heading", { name: "Credits" });
+  await credits.scrollIntoViewIfNeeded();
+  await sleep(500);
+  fs.writeFileSync(`${OUT}/02c-settings-credits.png`, await device.screenshot());
+  await voiceField.scrollIntoViewIfNeeded();
 
   await expectLeavesApp(device, page, voiceField.getByRole("button", { name: "Open voice settings" }),
     "Open voice settings", "03-voice-settings-opened");

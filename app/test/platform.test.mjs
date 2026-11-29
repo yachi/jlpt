@@ -128,20 +128,20 @@ test("adapter: reads do not mark the store dirty, writes and commits do", () => 
 
 // ------------------------------------------------------------- seed + core
 
-test("seed through sql.js: 1,384 words, 5,257 cards, same bank fingerprint as the CLI", () => {
+test("seed through sql.js: 1,386 words, 5,265 cards, same bank fingerprint as the CLI", () => {
   const db = SqlJsDb.open(SQL);
   initSchema(db);
   const r = seedFrom(db, FILES, T0);
-  assert.equal(r.items, 1384);
-  assert.equal(r.cards, 5257);
+  assert.equal(r.items, 1386);
+  assert.equal(r.cards, 5265);
   assert.equal(r.corrections.stale.length, 0);
   assert.equal(r.corrections.missing.length, 0);
   const s = snapshot(db, T0);
   assert.equal(s.fingerprint, EXPECTED.fingerprint, "item ids name the same words the corpus is keyed to");
-  assert.equal(EXPECTED.items, 1384);
+  assert.equal(EXPECTED.items, 1386);
   assert.ok(db.query("SELECT COUNT(*) AS n FROM false_friends").get().n > 0, "false friends loaded");
   // Idempotent: a re-seed (app update with unchanged lists) changes nothing.
-  assert.equal(seedFrom(db, FILES, T0 + 1).cards, 5257);
+  assert.equal(seedFrom(db, FILES, T0 + 1).cards, 5265);
   assert.equal(snapshot(db, T0).fingerprint, EXPECTED.fingerprint);
 });
 
@@ -197,7 +197,7 @@ function assertSameUpToUlp(a, b, path = "$") {
   assert.equal(a, b, path);
 }
 
-test("sentences absent (v1): sentence listening switched on still serves plain listening cards", () => {
+test("no corpus loaded: sentence listening switched on still serves plain listening cards", () => {
   const db = seededDb();
   setSetting(db, "sentence_listening", "1");
   const s = drive(db, 24, 3);
@@ -211,7 +211,7 @@ test("sentences absent (v1): sentence listening switched on still serves plain l
 test("first launch seeds and saves; a relaunch opens the saved file without rewriting it", async () => {
   const store = new MemoryStore();
   const p1 = await openPlatform({ SQL, store, speech: silentSpeech, bank, saveDelayMs: 5, now: () => T0 });
-  assert.equal(p1.seeded?.items, 1384);
+  assert.equal(p1.seeded?.items, 1386);
   assert.equal(p1.persister.isDirty, true);
   await p1.save();
   assert.equal(store.saves, 1);
@@ -241,7 +241,7 @@ test("changed bundled lists re-seed on open, keeping the review history", async 
   drive(p1.db, 10, 5);
   await p1.save();
   const p2 = await openPlatform({ SQL, store, speech: silentSpeech, bank: { ...bank, hash: "v2" }, saveDelayMs: 1 });
-  assert.equal(p2.seeded?.cards, 5257);
+  assert.equal(p2.seeded?.cards, 5265);
   assert.equal(snapshot(p2.db, T0).reviews.length, 10);
   assert.equal(p2.persister.isDirty, true, "the new hash must reach the store");
 });

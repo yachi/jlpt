@@ -21,7 +21,7 @@
  * never shipped with the app.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { parseCsv } from "../src/bank";
+import { bankEntries } from "../src/bank";
 
 const CACHE = new URL("../.cache/rime-cantonese/", import.meta.url);
 const FILES = ["jyut6ping3.chars.dict.yaml", "jyut6ping3.words.dict.yaml", "jyut6ping3.phrase.dict.yaml"];
@@ -318,7 +318,7 @@ function candidates(d: Dict, kana: string): void {
 
 /** The reading to use for a hint: first alternative, without する / particles / tildes. */
 export function hintReading(reading: string): string {
-  return reading.split(/[;、,/]/)[0]!.replace(/\(.*?\)|（.*?）|[～〜]/g, "").trim();
+  return reading.split(/[;、,/]/)[0]!.replace(/\(.*?\)|（.*?）|[～〜]/g, "").trim().replace(/(.)する$/, "$1");
 }
 
 /**
@@ -363,8 +363,9 @@ export const ON_THRESHOLD = 0.55, ON_MIN_THRESHOLD = 0.5;
 export const isOn = (m: OnMatch | null): m is OnMatch => !!m && m.score >= ON_THRESHOLD && m.min >= ON_MIN_THRESHOLD;
 
 function bankRows(level: string): [string, string][] {
-  const csv = readFileSync(new URL(`../data/${level}.csv`, import.meta.url), "utf8");
-  return parseCsv(csv).slice(1).filter((r) => r[0] && r[1]).map((r) => [r[0]!, r[1]!]);
+  const read = (n: string) => readFileSync(new URL(`../data/${n}`, import.meta.url), "utf8");
+  return bankEntries({ n5: read("n5.csv"), n4: read("n4.csv"), wordCorrections: read("word-corrections.csv") })
+    .filter((w) => w.level.toLowerCase() === level.toLowerCase()).map((w) => [w.expression, w.reading]);
 }
 
 function classify(d: Dict, level: string): void {

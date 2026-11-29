@@ -293,15 +293,69 @@ export function sentenceNudge(s: {
 }
 
 /**
- * The one-line nudge if it is due, recording that it was shown. Callers must
- * not call this on --json paths: it consumes the once-per-crossing flag.
+ * The coverage to announce if the nudge is due, recording that it was shown;
+ * null when it is not due. Shared by the CLI line below and the app's notice,
+ * so both front ends announce the same crossing exactly once (a study.db moves
+ * between them). Callers must not call this on --json paths: it consumes the
+ * once-per-crossing flag.
  */
-export function sentenceNudgeLine(db: Db): string | null {
+export function sentenceNudgeDue(db: Db): { withSentence: number; listening: number; pct: number } | null {
+  // Cheap exit first: once enabled the nudge never shows (and the flag is left
+  // as it is, exactly as sentenceNudge() would), while sentenceCoverage scans
+  // every introduced listening card.
+  if (sentencesEnabled(db)) return null;
   const cov = sentenceCoverage(db);
   const shown = getSetting(db, SENTENCE_NUDGE_KEY, "0") === "1";
-  const d = sentenceNudge({ enabled: sentencesEnabled(db), ...cov, shown });
+  const d = sentenceNudge({ enabled: false, ...cov, shown });
   if (d.shown !== shown) setSetting(db, SENTENCE_NUDGE_KEY, d.shown ? "1" : "0");
   if (!d.show) return null;
-  const pct = Math.round((cov.withSentence / cov.listening) * 100);
-  return `${cov.withSentence}/${cov.listening} listening cards (${pct}%) now have a sentence. Enable with: bun run cli set ${SENTENCE_SETTING} 1`;
+  return { withSentence: cov.withSentence, listening: cov.listening,
+    pct: Math.round((cov.withSentence / cov.listening) * 100) };
+}
+
+/** The CLI's one-line nudge if it is due; see sentenceNudgeDue(). */
+export function sentenceNudgeLine(db: Db): string | null {
+  const d = sentenceNudgeDue(db);
+  if (!d) return null;
+  return `${d.withSentence}/${d.listening} listening cards (${d.pct}%) now have a sentence. Enable with: bun run cli set ${SENTENCE_SETTING} 1`;
+}
+
+// ------------------------------------------------------- example sentences
+
+export interface ExampleSentence { id: number; ja: string; en: string }
+
+/**
+ * One example sentence to show under a REVEALED word (the app's teach card
+ * and post-answer feedback; never while a question is open, where it could
+ * give the answer away).
+ *
+ * Ranked, best first:
+ *  1. every other word is known BY EAR (KNOWN_BY_EAR_SQL) -- the same i+1
+ *     rule sentence listening uses, so the example can be heard, not only read;
+ *  2. then fewest other words not yet INTRODUCED in any mode: a word taught
+ *     even only as a meaning card is at least recognisable on the page;
+ *  3. then the shortest in characters (it is read, and a long line wraps on a
+ *     phone), then Tatoeba id, so the choice is stable and a word does not
+ *     show a different sentence on every reveal.
+ *
+ * Only certain occurrences count (ambiguous = 0): an ambiguous token may be a
+ * homograph, and an "example" of a different word teaches the wrong thing.
+ * The correlated subqueries run per candidate of ONE item: a few dozen rows
+ * on the phone's trimmed corpus, low thousands for the commonest words on the
+ * full one.
+ */
+export function exampleSentence(db: Db, itemId: number): ExampleSentence | null {
+  const otherWords = (known: string) => `
+    (SELECT COUNT(*) FROM sentence_items o
+      WHERE o.sentence_id = s.id AND o.item_id <> ?1
+        AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = o.item_id AND ${known}))`;
+  return db.query<ExampleSentence, [number]>(
+    `SELECT s.id, s.ja, s.en
+       FROM sentence_items si JOIN sentences s ON s.id = si.sentence_id
+      WHERE si.item_id = ?1 AND si.ambiguous = 0
+      ORDER BY ${otherWords(KNOWN_BY_EAR_SQL)} > 0 ASC,
+               ${otherWords("c.introduced = 1")} ASC,
+               length(s.ja) ASC, s.id ASC
+      LIMIT 1`,
+  ).get(itemId);
 }

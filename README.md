@@ -29,7 +29,7 @@ mode here, not an afterthought.
 
 ```fish
 cd ~/codes/jlpt
-bun run seed          # load the item bank (once) — 1,384 words, 5,257 cards
+bun run seed          # load the item bank (once) — 1,386 words, 5,265 cards
 bun run study         # go
 ```
 
@@ -184,6 +184,8 @@ bun run cli import-sentences          # load data/sentences.json
 bun run cli set sentence_listening 1  # turn it on
 ```
 
+The Android app ships a trimmed copy of the corpus and has the same switch in Settings; see `app/README.md`.
+
 It stays off until your known-by-ear vocabulary is deep enough for most cards to find a sentence.
 Once about half your introduced listening cards have one, `stats` and `study` print a one-time
 reminder to turn it on. Design, measurements and the review history: `.goal/sentence-mode-plan.md`.
@@ -247,7 +249,8 @@ src/bank.ts        CSV loading, distractor selection, gloss corrections
 src/tts.ts         Azure TTS + quota ledger + rate limit + voice rotation + macOS fallback
 src/quiz.ts        question generation, teach-first, grading, scheduling glue
 src/romaji.ts      romaji -> kana for production answers
-src/sentences.ts   sentence-stimulus import, selection and the turn-on reminder
+src/sentences.ts   sentence-stimulus import, selection, example sentences and the turn-on reminder
+src/sentences-trim.ts  the Android app's build-time cut of the sentence corpus (see app/README.md)
 src/cli.ts         commands
 src/*.test.ts      tests (fsrs.test.ts is the golden-fixture test vs the reference)
 tools/             uv/bun scripts: FSRS fixture, sentence corpus build, coverage

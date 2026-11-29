@@ -28,13 +28,13 @@ expression + reading; `bun test src/cantonese.test.ts` fails if a word is missin
 
 ## mnemonics.tsv
 
-Memory hints for every word in n5.csv: a Cantonese sound-alike inside a short
+Memory hints for every word in n5.csv and n4.csv: a Cantonese sound-alike inside a short
 scene (keyword method), or the kanji's own Cantonese reading when it already
 matches the Japanese on'yomi. Written for this project with Claude (AI). Every
 sound-alike was checked against Jyutping with `tools/mnemonic-candidates.ts`,
 and its Jyutping is stored in the last column so a reader can check it too.
-Display-only, like cantonese.tsv. `bun test src/mnemonics.test.ts` fails if an
-N5 word is missing or a hint is malformed.
+Display-only, like cantonese.tsv. `bun test src/mnemonics.test.ts` fails if a
+word is missing or a hint is malformed.
 
 The tool reads two dictionaries, cached under `.cache/` and not shipped:
 
@@ -43,3 +43,18 @@ The tool reads two dictionaries, cached under `.cache/` and not shipped:
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [OpenCC](https://github.com/BYVoid/OpenCC)'s `JPShinjitaiCharacters.txt`,
   the Japanese 新字体 to traditional table, under Apache-2.0.
+
+## kanji.json, strokes.json, related.json
+
+Built by `bun tools/jisho.ts build` and shown in the app's kanji panel and
+"don't mix up" hints. Display-only, like cantonese.tsv.
+
+- Kanji meanings, readings, stroke counts, radicals and parts, and the example
+  words in kanji.json: [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project)
+  and [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)
+  by the Electronic Dictionary Research and Development Group, under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), read through
+  [jisho.org](https://jisho.org).
+- Stroke order paths in strokes.json: [KanjiVG](https://kanjivg.tagaini.net)
+  by Ulrich Apel, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- related.json is derived from the two above and this project's word lists.

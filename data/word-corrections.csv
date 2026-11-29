@@ -1,0 +1,18 @@
+# Corrections to a word's SPELLING or READING in the upstream CSVs (n5.csv/n4.csv
+# stay byte-for-byte upstream). Found by `bun tools/jisho.ts build` comparing
+# the bank against JMdict (data/jisho-check.md).
+#
+# Applied by seedFrom() so that ids never move: a corrected row is inserted at
+# its own CSV position under the corrected form (so a fresh seed gives it the id
+# it always had), and an existing database has the item renamed in place, so
+# its progress carries over. A row the upstream CSV left without a reading was
+# never seeded at all; it is added AFTER every CSV row, so no other id shifts.
+#
+# Everything keyed by expression + reading (cantonese.tsv, mnemonics.tsv,
+# related.json) uses the corrected form.
+level,expression,reading,now_expression,now_reading,why
+N4,楽む,たのしむ,楽しむ,たのしむ,"Misspelt: 楽しむ needs the okurigana し. https://jisho.org/search/楽しむ"
+N4,真中,まんなか,真ん中,まんなか,"真中 is read まなか; the N4 word まんなか is written 真ん中. https://jisho.org/search/真ん中"
+N4,いただく,頂く,頂く,いただく,"Expression and reading were swapped. https://jisho.org/search/頂く"
+N4,ごらんになる,,ご覧になる,ごらんになる,"Upstream row has no reading, so the word was never seeded. https://jisho.org/search/ご覧になる"
+N4,かまう,,かまう,かまう,"Upstream row has no reading, so the word was never seeded. Usually written in kana. https://jisho.org/search/構う"

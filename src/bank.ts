@@ -108,6 +108,7 @@ export async function seed(db: Db, now = Date.now()): Promise<SeedResult> {
     n4: await read("N4"),
     glossCorrections: await readDataFile("gloss-corrections.csv"),
     falseFriends: await readDataFile("false-friends.txt"),
+    wordCorrections: await readDataFile("word-corrections.csv"),
   }, now);
 }
 
@@ -122,6 +123,48 @@ export interface BankFiles {
   glossCorrections?: string | null;
   /** data/false-friends.txt; null/absent = none. */
   falseFriends?: string | null;
+  /** data/word-corrections.csv; null/absent = none. See applyWordCorrections. */
+  wordCorrections?: string | null;
+}
+
+/** One row of data/word-corrections.csv. */
+export interface WordCorrection {
+  level: string; expression: string; reading: string; nowExpression: string; nowReading: string;
+}
+
+export function parseWordCorrections(text: string | null | undefined): WordCorrection[] {
+  if (!text) return [];
+  const body = text.split("\n").filter((l) => !l.startsWith("#")).join("\n");
+  return parseCsv(body).slice(1).filter((r) => r[0] && r[1] && r[3] && r[4])
+    .map((r) => ({ level: r[0]!, expression: r[1]!, reading: r[2] ?? "", nowExpression: r[3]!, nowReading: r[4]! }));
+}
+
+export interface BankEntry { level: "N5" | "N4"; expression: string; reading: string; meaning: string }
+
+/**
+ * Every word the bank seeds, in id order, with word-corrections.csv applied:
+ * the same list seedFrom() inserts. Tools and tests that key data files by
+ * expression + reading use this rather than reading the CSVs raw.
+ */
+export function bankEntries(files: BankFiles): BankEntry[] {
+  const fixes = parseWordCorrections(files.wordCorrections);
+  const fixFor = (level: string, e: string, r: string) =>
+    fixes.find((f) => f.level === level && f.expression === e && f.reading === r);
+  const inline: BankEntry[] = [], late: BankEntry[] = [];
+  for (const level of ["N5", "N4"] as const) {
+    for (const cells of parseCsv(level === "N5" ? files.n5 : files.n4).slice(1)) {
+      if (cells.length < 3) continue;
+      const [expression = "", reading = "", meaning = ""] = cells;
+      if (!expression || !meaning) continue;
+      const fix = fixFor(level, expression, reading);
+      if (fix) {
+        // A row that never had a reading was never seeded: adding it in place
+        // would shift every later id, so it goes after the last CSV row.
+        (reading ? inline : late).push({ level, expression: fix.nowExpression, reading: fix.nowReading, meaning });
+      } else if (reading) inline.push({ level, expression, reading, meaning });
+    }
+  }
+  return [...inline, ...late];
 }
 
 export interface SeedResult {
@@ -139,20 +182,26 @@ export function seedFrom(db: Db, files: BankFiles, now = Date.now()): SeedResult
      ON CONFLICT(item_id, mode) DO NOTHING`,
   );
 
-  const tx = db.transaction((rows: { level: string; cells: string[] }[]) => {
-    for (const { level, cells } of rows) {
-      const [expression, reading, meaning] = cells;
-      if (!expression || !reading || !meaning) continue;
+  // A database seeded before a spelling fix still has the item under its old
+  // name: rename it in place first, so the insert below finds it (same id,
+  // same progress) instead of adding the corrected word as a second item.
+  const rename = db.query(
+    `UPDATE items SET expression = ?, reading = ?, has_kanji = ?
+      WHERE level = ? AND expression = ? AND reading = ?
+        AND NOT EXISTS (SELECT 1 FROM items WHERE level = ? AND expression = ? AND reading = ?)`,
+  );
+  for (const f of parseWordCorrections(files.wordCorrections)) {
+    if (!f.reading) continue;
+    rename.run(f.nowExpression, f.nowReading, KANJI_RE.test(f.nowExpression) ? 1 : 0,
+      f.level, f.expression, f.reading, f.level, f.nowExpression, f.nowReading);
+  }
+
+  const tx = db.transaction((rows: BankEntry[]) => {
+    for (const { level, expression, reading, meaning } of rows) {
       insItem.run(level, expression, reading, meaning, KANJI_RE.test(expression) ? 1 : 0);
     }
   });
-
-  const all: { level: string; cells: string[] }[] = [];
-  for (const level of ["N5", "N4"] as const) {
-    const rows = parseCsv(level === "N5" ? files.n5 : files.n4);
-    for (const cells of rows.slice(1)) if (cells.length >= 3) all.push({ level, cells });
-  }
-  tx(all);
+  tx(bankEntries(files));
 
   // Overrides run AFTER the insert: insItem is ON CONFLICT DO NOTHING, so an
   // existing row's gloss is never updated by re-seeding.

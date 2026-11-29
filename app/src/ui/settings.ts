@@ -1,13 +1,17 @@
 /**
  * Settings. The study keys are the CLI's own (`cli set <key> <value>`), so a
  * study.db carried between phone and desktop keeps its behaviour:
- *   new_per_day, teach_new_first, skip_meaning_for_kanji, mode_weights.
+ *   new_per_day, teach_new_first, skip_meaning_for_kanji, mode_weights,
+ *   sentence_listening.
  * Only the level/mode filter is app-only (see context.ts APP_LEVEL_KEY).
  */
 import { getSetting, setSetting, MODES, type Mode } from "../../../src/schema";
 import { parseModeWeights } from "../../../src/quiz";
+import { sentenceCoverage, SENTENCE_SETTING } from "../../../src/sentences";
 import { APP_HAPTICS_KEY, APP_SOUND_KEY, APP_STREAK_KEY } from "./fx";
 import { APP_CANTONESE_KEY, APP_MNEMONIC_KEY, APP_ROMAJI_KEY } from "./extras";
+import { APP_EXAMPLE_KEY } from "./example";
+import { APP_CONFUSE_KEY, APP_KANJI_KEY } from "./kanji-panel";
 import { h, mount } from "./dom";
 import { deliverBackup } from "../platform/share-backup";
 import { getLevel, getMode, setFilter, MODE_LABEL, type Ctx, type Level } from "./context";
@@ -94,6 +98,45 @@ export function settingsScreen(ctx: Ctx, root: HTMLElement): () => void {
           "Open voice settings")));
   }
 
+  /**
+   * The CLI's `sentence_listening`, off by default as there. The help says how
+   * much of the deck it would change today, because below about half (the
+   * nudge threshold) most listening cards would still play the bare word.
+   */
+  function sentenceListening(): HTMLElement {
+    const corpus = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM sentences").get()!.n;
+    const cov = sentenceCoverage(db);
+    const now = corpus === 0
+      ? "The sentence list is not loaded on this phone, so listening cards play the word."
+      : cov.listening === 0
+        ? "None of your listening cards has started yet."
+        : `Right now ${cov.withSentence} of your ${cov.listening} listening cards have one.`;
+    return toggle("Sentence listening",
+      "A listening card plays a whole sentence in which you know every other word by ear, then asks the same question. " + now,
+      SENTENCE_SETTING, "0");
+  }
+
+  /**
+   * Who made the data. Tatoeba's CC BY 2.0 FR needs credit to each creator,
+   * which data/CREDITS.md gives by name (633 of them); the app points there
+   * rather than shipping the list, and every sentence keeps its Tatoeba id.
+   */
+  function credits(): HTMLElement {
+    const a = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noopener" }, text);
+    const item = (...c: (Node | string)[]) => h("li", null, ...c);
+    return h("ul", { class: "credits" },
+      item("Example and listening sentences: ", a("https://tatoeba.org", "Tatoeba"), " (",
+        a("https://creativecommons.org/licenses/by/2.0/fr/deed.en", "CC BY 2.0 FR"), "). Contributors are listed in ",
+        a("https://github.com/yachi/jlpt/blob/main/data/CREDITS.md", "data/CREDITS.md"), "."),
+      item("Dictionary data: JMdict and KANJIDIC2 by the ", a("https://www.edrdg.org/", "EDRDG"), " (",
+        a("https://creativecommons.org/licenses/by-sa/4.0/", "CC BY-SA 4.0"), "), via ",
+        a("https://jisho.org", "jisho.org"), "."),
+      item("Kanji stroke data: ", a("https://kanjivg.tagaini.net", "KanjiVG"), " by Ulrich Apel (",
+        a("https://creativecommons.org/licenses/by-sa/3.0/", "CC BY-SA 3.0"), ")."),
+      item("Cantonese readings: ", a("https://github.com/rime/rime-cantonese", "rime-cantonese"), " (",
+        a("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ")."));
+  }
+
   function backup(): HTMLElement {
     const file = h("input", { type: "file", accept: ".db,.sqlite,application/octet-stream,application/x-sqlite3", hidden: true });
     file.addEventListener("change", async () => {
@@ -150,7 +193,13 @@ export function settingsScreen(ctx: Ctx, root: HTMLElement): () => void {
         toggle("廣東話 Cantonese", "The meaning in Hong Kong Cantonese, under the English, e.g. 食 for 食べる.",
           APP_CANTONESE_KEY, "1"),
         toggle("記法 Memory hint", "A Cantonese sound-alike in a short scene, or the kanji's Cantonese reading. Shown when a word is taught and after a miss; one tap away otherwise.",
-          APP_MNEMONIC_KEY, "1")),
+          APP_MNEMONIC_KEY, "1"),
+        toggle("例文 Example sentence", "One short sentence using the word, with its English and a ▶ to hear it. Shown when a word is taught and after you answer, never during a question.",
+          APP_EXAMPLE_KEY, "1"),
+        toggle("漢字 Kanji", "Each kanji's meaning, readings, stroke order and other words that use it. Shown once a word is revealed.",
+          APP_KANJI_KEY, "1"),
+        toggle("易混淆 Don't mix up", "Words with the same or a close sound, or a look-alike kanji. Shown when a word is taught and after a miss.",
+          APP_CONFUSE_KEY, "1")),
       h("h2", null, "Feedback"),
       h("section", { class: "card" },
         toggle("Show streak", "Days in a row you studied. A missed day is covered by a streak freeze.",
@@ -159,9 +208,11 @@ export function settingsScreen(ctx: Ctx, root: HTMLElement): () => void {
         toggle("Vibration", "A short tick when you answer. Follows the phone's touch feedback setting.",
           APP_HAPTICS_KEY, "1")),
       h("h2", null, "Audio"),
-      h("section", { class: "card" }, voice),
+      h("section", { class: "card" }, voice, sentenceListening()),
       h("h2", null, "Data"),
       h("section", { class: "card" }, backup()),
+      h("h2", null, "Credits"),
+      h("section", { class: "card" }, credits()),
       h("p", { class: "muted small about" },
         "Word lists: open-anki-jlpt-decks (MIT), from the tanos.co.uk lists, which reconstruct the withdrawn "
         + "2004 JLPT 出題基準. Unofficial by construction: JLPT has published no syllabus since 2010."));
