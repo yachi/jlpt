@@ -28,13 +28,13 @@ expression + reading; `bun test src/cantonese.test.ts` fails if a word is missin
 
 ## mnemonics.tsv
 
-Memory hints for every word in n5.csv: a Cantonese sound-alike inside a short
+Memory hints for every word in n5.csv and n4.csv: a Cantonese sound-alike inside a short
 scene (keyword method), or the kanji's own Cantonese reading when it already
 matches the Japanese on'yomi. Written for this project with Claude (AI). Every
 sound-alike was checked against Jyutping with `tools/mnemonic-candidates.ts`,
 and its Jyutping is stored in the last column so a reader can check it too.
-Display-only, like cantonese.tsv. `bun test src/mnemonics.test.ts` fails if an
-N5 word is missing or a hint is malformed.
+Display-only, like cantonese.tsv. `bun test src/mnemonics.test.ts` fails if a
+word is missing or a hint is malformed.
 
 The tool reads two dictionaries, cached under `.cache/` and not shipped:
 

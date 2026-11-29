@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { parseCsv } from "./bank";
 import { hintPolicy, hintRuns, mnemonicFor, mnemonicForReveal, parseMnemonics, plainHint, MATURE_STABILITY_DAYS } from "./mnemonics";
 
@@ -9,10 +10,10 @@ const HINT_MAX = 20, ON_HINT_MAX = 44;
 const visibleLength = (hint: string) => [...plainHint(hint)].length;
 
 describe("data/mnemonics.tsv", () => {
-  test("every N5 word has a hint, and every hint is well-formed", async () => {
+  test("every N5 and N4 word has a hint, and every hint is well-formed", async () => {
     const index = parseMnemonics(await readFile(new URL("../data/mnemonics.tsv", import.meta.url), "utf8"));
-    const rows = parseCsv(await readFile(new URL("../data/n5.csv", import.meta.url), "utf8")).slice(1)
-      .filter((r) => r[0] && r[1]).map((r) => ({ expression: r[0]!, reading: r[1]! }));
+    const rows = ["n5", "n4"].flatMap((f) => parseCsv(readFileSync(new URL(`../data/${f}.csv`, import.meta.url), "utf8")).slice(1))
+      .filter((r) => r[0] && r[1] !== undefined).map((r) => ({ expression: r[0]!, reading: r[1]! }));
     const missing = rows.filter((r) => !mnemonicFor(index, r.expression, r.reading)).map((r) => `${r.expression} ${r.reading}`);
     expect(missing).toEqual([]);
 

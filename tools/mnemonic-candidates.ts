@@ -318,7 +318,7 @@ function candidates(d: Dict, kana: string): void {
 
 /** The reading to use for a hint: first alternative, without する / particles / tildes. */
 export function hintReading(reading: string): string {
-  return reading.split(/[;、,/]/)[0]!.replace(/\(.*?\)|（.*?）|[～〜]/g, "").trim();
+  return reading.split(/[;、,/]/)[0]!.replace(/\(.*?\)|（.*?）|[～〜]/g, "").trim().replace(/(.)する$/, "$1");
 }
 
 /**
