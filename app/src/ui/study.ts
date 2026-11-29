@@ -12,6 +12,7 @@ import { romajiToKana } from "../../../src/romaji";
 import { hintPolicy } from "../../../src/mnemonics";
 import { h, mount, revealBlock } from "./dom";
 import { revealExtras } from "./extras";
+import { wordDetails, preloadWordDetails } from "./kanji-panel";
 import { getSetting, setSetting } from "../../../src/schema";
 import { getLevel, getMode, MODE_LABEL, type Ctx } from "./context";
 import { pickQuestion, nothingDue } from "./pick";
@@ -268,7 +269,8 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       h("section", { class: "card" },
         badge(q),
         h("p", { class: "instruction" }, "New word: study it. It will be tested in about ten minutes."),
-        revealBlock(q.reveal, revealExtras(ctx.db), hintPolicy("teach"))),
+        revealBlock(q.reveal, revealExtras(ctx.db), hintPolicy("teach")),
+        wordDetails(ctx.db, q.reveal, "teach")),
       h("div", { class: "actions sticky" }, play, got));
     focusIfPointer(got);
     if (q.audioText) void say(q.audioText);
@@ -396,6 +398,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       const hint = hintPolicy(r.correct ? "right" : "wrong", r.stabilityBefore);
       mount(feedback, h("div", { class: `result ${r.correct ? "ok" : "bad"}` },
         verdict, revealBlock(r.reveal, revealExtras(ctx.db), hint),
+        wordDetails(ctx.db, r.reveal, r.correct ? "right" : "wrong"),
         h("p", { class: "muted" }, `Next review in ${r.intervalHuman}`)));
       enter(feedback.firstElementChild);
       // The verdict lands below the choices, often under the fold on a phone.
@@ -430,5 +433,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
   }
 
   next();
+  // After the first card is drawn: the kanji panel's data is ~1.3 MB.
+  preloadWordDetails();
   return cleanup;
 }

@@ -34,3 +34,18 @@ test("asset URLs are relative, so the WebView resolves them from the bundle", { 
   const html = readFileSync(join(dist, "index.html"), "utf8");
   assert.doesNotMatch(html, /(src|href)="\/(?!\/)/);
 });
+
+test("kanji and stroke data stay out of the startup chunk", { skip }, () => {
+  // The entry chunk is what index.html loads; the ~1.3 MB of kanji data must
+  // be in import()ed chunks of its own, or every launch parses it.
+  const html = readFileSync(join(dist, "index.html"), "utf8");
+  const entry = html.match(/src="\.\/(assets\/index-[^"]+\.js)"/)?.[1];
+  assert.ok(entry, "entry chunk in index.html");
+  const src = readFileSync(join(dist, entry), "utf8");
+  // 食's first KanjiVG stroke, and a kanji.json example gloss.
+  assert.doesNotMatch(src, /M52\.75,10\.5c0\.11,0\.98/);
+  assert.doesNotMatch(src, /eating until one is full/);
+  const assets = readdirSync(join(dist, "assets"));
+  assert.ok(assets.some((n) => /^kanji-data-.*\.js$/.test(n)), "kanji-data chunk");
+  assert.ok(assets.some((n) => /^strokes-data-.*\.js$/.test(n)), "strokes-data chunk");
+});
