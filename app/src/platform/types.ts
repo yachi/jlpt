@@ -21,6 +21,13 @@ import type { Db } from "../../../src/sqlite";
 /** Where vite.config.ts places sql.js's engine (fixed name, next to index.html). */
 export const SQL_WASM_URL = "./sql-wasm.wasm";
 
+/**
+ * Where vite.config.ts places the trimmed sentence corpus. A separate file,
+ * not part of the JS bundle, so a normal launch never parses it; fetched from
+ * the app bundle itself (Capacitor serves dist/ locally), never the network.
+ */
+export const SENTENCES_URL = "./sentences.json";
+
 export interface SpeakOptions {
   /** BCP-47 language; Japanese unless a caller has a reason. */
   lang?: string;
@@ -77,7 +84,10 @@ export interface Platform {
  * Seeding IS done here (platform/open.ts): on first launch, and whenever the
  * BANK_FILES_HASH stored in settings differs from the bundled lists, it runs
  * `seedFrom(db, BANK_FILES)` before resolving, so the UI never sees an empty
- * deck; callers do not seed. The sentence corpus is NOT imported in v1: sentence listening
- * stays off and every sentence query simply finds no rows.
+ * deck; callers do not seed. The same goes for the sentence corpus: the
+ * build-time cut of data/sentences.json (src/sentences-trim.ts, shipped as
+ * SENTENCES_URL) is imported on first launch and again whenever the corpus,
+ * the bank identity or a restored backup's rows differ from it. Sentence
+ * listening itself stays off until the learner turns it on (`sentence_listening`).
  */
 export type InitPlatform = () => Promise<Platform>;

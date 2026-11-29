@@ -95,6 +95,47 @@ The config is JSON rather than `capacitor.config.ts` for a reason. To load a
 The app pins TypeScript 7, the native compiler, which doesn't expose that API,
 so the CLI fails with `Cannot read properties of undefined (reading 'CommonJS')`.
 
+## Sentences
+
+The app ships a cut of the CLI's Tatoeba corpus (`../data/sentences.json`),
+made at build time by `src/sentences-trim.ts` (called from `vite.config.ts`)
+and written to `dist/sentences.json`. On first launch, and whenever the cut,
+the bank identity or a restored backup's rows differ from it, `platform/open.ts`
+imports it into `study.db`. It powers two things:
+
+- **Sentence listening** (Settings → Audio), the CLI's `sentence_listening`,
+  off by default. The study screen shows the CLI's one-time reminder, with a
+  "Turn it on" button, once about half of your listening cards have a sentence.
+- **Example sentences** (Settings → Word details) under a word on the teach
+  card and after an answer, never while a question is open, with a ▶ that
+  speaks it.
+
+Why a cut and not the whole corpus: sql.js keeps the database in memory and
+the app rewrites the whole `study.db` after every answer (on Android, as base64
+through the Capacitor bridge). Measured in desktop Chromium (`IndexedDB`
+store) and Node:
+
+| | study.db | first-launch open (seed + import) | save per answer | base64 per save (Android path) |
+| --- | --- | --- | --- | --- |
+| no sentences | 0.63 MB | 150 ms | 5 ms | 4 ms |
+| cut (8,620 sentences) | 3.07 MB | 260 ms | 21 ms | 18 ms |
+| full (43,457) | 15.7 MB | 1,370 ms | 94 ms | 95 ms |
+
+The full corpus would push ~21 MB of base64 across the bridge per answer and
+add 8.7 MB to the APK; the cut adds 1.4 MB (0.4 MB gzipped). Per word it keeps
+the 5 shortest sentences (exactly the rotation a learner who knows every word
+is served) plus 5 whose other words come earliest in the introduction order.
+`tools/simulate_gate.ts` (120 days, 90% accuracy) gives the cut the same
+coverage as the full corpus at every checkpoint (30.9% of listening cards with
+a sentence on day 15, 46.3% on day 30, 79.6% on day 120); a shortest-only cut
+of the same size had 25.3% on day 30. Reproduce with
+`bun tools/trim_sentences.ts 10 /tmp/cut.json && bun tools/simulate_gate.ts /tmp/cut.json 120`.
+
+A backup from the CLI may hold the full corpus; importing it replaces that
+with the cut (and VACUUMs, since SQLite does not shrink a file on DELETE). A
+phone backup opened in the CLI has the cut; `bun run cli import-sentences`
+restores the full corpus there.
+
 ## Data and backups
 
 `study.db` lives in the app's private files directory. It is an ordinary

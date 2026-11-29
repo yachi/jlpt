@@ -240,6 +240,22 @@ h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: var(--muted); font-weight: 
 .hint-key { font-weight: 700; color: var(--accent); }
 .reveal-yue { font-family: "Noto Sans HK", "Noto Sans CJK HK", "Noto Sans TC", sans-serif; font-size: 1.1rem; margin: .15rem 0 0; overflow-wrap: anywhere; }
 
+/* Example sentence (ui/example.ts): set off from the word by a rule, ▶ on the
+   left at a full touch-target size, text wrapping beside it. */
+.example {
+  display: flex; align-items: flex-start; gap: .6rem;
+  margin: .75rem 0 0; padding-top: .6rem; border-top: 1px solid var(--border);
+}
+.example-play {
+  flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%;
+  border: 2px solid var(--accent); background: transparent; color: var(--accent);
+  font-size: 1rem; cursor: pointer;
+}
+.example-play:active { transform: scale(.96); }
+.example-text { min-width: 0; }
+.example-ja { font-family: var(--font-ja); font-size: 1.15rem; margin: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.example-en { color: var(--muted); font-size: .95rem; margin: .15rem 0 0; overflow-wrap: anywhere; }
+
 .actions { display: flex; gap: .6rem; flex-wrap: wrap; }
 .actions > .btn { flex: 1 1 8rem; }
 /* Study: the next action stays on screen above the tab bar, so a long verdict
@@ -353,6 +369,8 @@ table.mix { width: 100%; border-collapse: collapse; }
   border: 2px solid var(--border); border-radius: 10px; background: var(--surface);
 }
 .about { margin-top: 1.5rem; }
+.credits { margin: 0; padding-left: 1.1rem; display: grid; gap: .4rem; font-size: .9rem; line-height: 1.45; }
+.credits a { color: var(--focus); overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------ toast */
 
