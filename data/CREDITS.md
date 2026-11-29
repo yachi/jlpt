@@ -43,3 +43,18 @@ The tool reads two dictionaries, cached under `.cache/` and not shipped:
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [OpenCC](https://github.com/BYVoid/OpenCC)'s `JPShinjitaiCharacters.txt`,
   the Japanese 新字体 to traditional table, under Apache-2.0.
+
+## kanji.json, strokes.json, related.json
+
+Built by `bun tools/jisho.ts build` and shown in the app's kanji panel and
+"don't mix up" hints. Display-only, like cantonese.tsv.
+
+- Kanji meanings, readings, stroke counts, radicals and parts, and the example
+  words in kanji.json: [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project)
+  and [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)
+  by the Electronic Dictionary Research and Development Group, under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), read through
+  [jisho.org](https://jisho.org).
+- Stroke order paths in strokes.json: [KanjiVG](https://kanjivg.tagaini.net)
+  by Ulrich Apel, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- related.json is derived from the two above and this project's word lists.
