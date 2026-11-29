@@ -295,16 +295,27 @@ function checkReport(words: BankWord[]): string {
   const lines: string[] = [];
   const noMatch: string[] = [], readingOnlyOther: string[] = [], levelDiff: string[] = [];
   const bankSet = new Set(words.map((w) => `${w.expression}\t${kataToHira(w.reading)}`));
+  const alts = (s: string) => s.split(/[;；]\s*/).map((x) => x.replace(/[～~]/g, "").replace(/\(.*?\)|（.*?）/g, "").trim()).filter(Boolean);
+  const isKana = (s: string) => /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(s);
+  const odd: string[] = [];
   for (const w of words) {
+    if (!w.reading.trim()) { odd.push(`${w.level} ${w.expression}: empty reading`); continue; }
+    if (isKana(w.expression) && !isKana(w.reading.replace(/[;；\s～~]/g, ""))) odd.push(`${w.level} ${w.expression}【${w.reading}】: expression and reading look swapped`);
     const body = readCache("words", `${fileKey(term(w))}.json`);
-    if (!body) { noMatch.push(`${w.expression}【${w.reading}】 (not fetched)`); continue; }
+    if (!body) { noMatch.push(`${w.level} ${w.expression}【${w.reading}】 (not fetched)`); continue; }
     const data: JishoEntry[] = JSON.parse(body).data ?? [];
-    const expr = term(w), rd = kataToHira(w.reading.replace(/[～~]/g, ""));
-    const hit = data.find((d) => d.japanese.some((j) => (j.word === expr || (!j.word && j.reading === expr)) && kataToHira(j.reading ?? "") === rd))
-      ?? data.find((d) => d.japanese.some((j) => kataToHira(j.reading ?? "") === rd && (j.word ?? j.reading) === expr));
+    const exprs = alts(w.expression);
+    const rds = alts(w.reading).flatMap((r) => [kataToHira(r), kataToHira(r).replace(/(.)する$/, "$1")]);
+    const kanaWord = exprs.every(isKana);
+    const fits = (j: { word?: string; reading?: string }) => rds.includes(kataToHira(j.reading ?? ""))
+      && (kanaWord || exprs.includes(j.word ?? "") || exprs.map((e) => e.replace(/する$/, "")).includes(j.word ?? ""));
+    // Several entries can fit a kana word (ああ is four JMdict entries): take
+    // the one at the bank's level if any, then a common one, then the first.
+    const fitting = data.filter((d) => d.japanese.some(fits));
+    const hit = fitting.find((d) => d.jlpt.includes(`jlpt-${w.level.toLowerCase()}`)) ?? fitting.find((d) => d.is_common) ?? fitting[0];
     if (!hit) {
-      const sameWord = data.find((d) => d.japanese.some((j) => j.word === expr));
-      if (sameWord) readingOnlyOther.push(`${w.level} ${w.expression}【${w.reading}】: jisho reads ${[...new Set(sameWord.japanese.filter((j) => j.word === expr).map((j) => j.reading))].join(" / ")}`);
+      const sameWord = data.find((d) => d.japanese.some((j) => j.word && exprs.includes(j.word)));
+      if (sameWord) readingOnlyOther.push(`${w.level} ${w.expression}【${w.reading}】: jisho reads ${[...new Set(sameWord.japanese.filter((j) => j.word && exprs.includes(j.word)).map((j) => j.reading))].join(" / ")}`);
       else noMatch.push(`${w.level} ${w.expression}【${w.reading}】`);
       continue;
     }
@@ -312,6 +323,14 @@ function checkReport(words: BankWord[]): string {
     if (lv.length && !lv.includes(w.level)) levelDiff.push(`${w.level} ${w.expression}【${w.reading}】: jisho ${lv.join(", ")}`);
   }
   // jisho's N4 listing words missing from the bank entirely.
+  const bankForms = new Set<string>();
+  for (const w of words) for (const e of alts(w.expression)) for (const r of alts(w.reading)) {
+    const rr = kataToHira(r);
+    for (const [ee, rx] of [[e, rr], [e.replace(/する$/, ""), rr.replace(/(.)する$/, "$1")]]) {
+      bankForms.add(`${ee}\t${rx}`);
+      if (isKana(ee)) bankForms.add(`*\t${rx}`);
+    }
+  }
   const listed: string[] = [];
   for (let page = 1; ; page++) {
     const body = readCache("n4list", `${page}.json`);
@@ -319,9 +338,11 @@ function checkReport(words: BankWord[]): string {
     const data: JishoEntry[] = JSON.parse(body).data ?? [];
     if (!data.length) break;
     for (const d of data) {
-      const j = d.japanese[0]!;
-      const e = j.word ?? j.reading ?? "", r = kataToHira(j.reading ?? "");
-      if (!bankSet.has(`${e}\t${r}`) && !words.some((w) => kataToHira(w.reading) === r && (w.expression === e || w.expression === r))) listed.push(`${e}【${j.reading}】`);
+      const inBank = d.japanese.some((j) => {
+        const r = kataToHira(j.reading ?? "");
+        return bankForms.has(`${j.word ?? j.reading}\t${r}`) || bankForms.has(`*\t${r}`);
+      });
+      if (!inBank) { const j = d.japanese[0]!; listed.push(`${j.word ?? j.reading}【${j.reading}】`); }
     }
   }
   lines.push("# Word bank vs jisho.org (JMdict)", "",
@@ -329,6 +350,7 @@ function checkReport(words: BankWord[]): string {
     "bank's word lists stay as they are (item ids and the sentence corpus are",
     "keyed to them), and a real error goes into data/gloss-corrections.csv.", "",
     `Checked ${words.length} words.`, "",
+    `## Rows that look malformed (${odd.length})`, "", ...odd.map((s) => `- ${s}`), "",
     `## Same spelling, different reading on jisho (${readingOnlyOther.length})`, "", ...readingOnlyOther.map((s) => `- ${s}`), "",
     `## Not found on jisho as spelled (${noMatch.length})`, "", ...noMatch.map((s) => `- ${s}`), "",
     `## JLPT level differs from jisho's tag (${levelDiff.length})`, "",
