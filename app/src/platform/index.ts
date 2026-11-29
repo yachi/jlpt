@@ -7,6 +7,7 @@ import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import initSqlJs from "sql.js";
 import { BANK_FILES, BANK_FILES_HASH, BANK_FILES_HASH_KEY } from "../bank-files";
+import { SENTENCE_SOURCE } from "../sentence-files";
 import { FilesystemStore } from "./fs-store";
 import { openPlatform } from "./open";
 import { nativeSpeech, webSpeech } from "./speech";
@@ -31,6 +32,7 @@ export async function initPlatform(): Promise<Platform> {
     store,
     speech: native ? nativeSpeech() : webSpeech(),
     bank: { files: BANK_FILES, hash: BANK_FILES_HASH, hashKey: BANK_FILES_HASH_KEY },
+    sentences: SENTENCE_SOURCE,
   });
 
   // Save on the way out, not only on the debounce: Android may kill a paused

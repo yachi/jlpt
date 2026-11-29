@@ -197,7 +197,7 @@ function assertSameUpToUlp(a, b, path = "$") {
   assert.equal(a, b, path);
 }
 
-test("sentences absent (v1): sentence listening switched on still serves plain listening cards", () => {
+test("no corpus loaded: sentence listening switched on still serves plain listening cards", () => {
   const db = seededDb();
   setSetting(db, "sentence_listening", "1");
   const s = drive(db, 24, 3);

@@ -12,6 +12,8 @@ import { romajiToKana } from "../../../src/romaji";
 import { hintPolicy } from "../../../src/mnemonics";
 import { h, mount, revealBlock } from "./dom";
 import { revealExtras } from "./extras";
+import { exampleBlock } from "./example";
+import { sentenceNudgeDue, SENTENCE_SETTING } from "../../../src/sentences";
 import { getSetting, setSetting } from "../../../src/schema";
 import { getLevel, getMode, MODE_LABEL, type Ctx } from "./context";
 import { pickQuestion, nothingDue } from "./pick";
@@ -138,6 +140,33 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
     setFill(old.querySelector<HTMLElement>(".day-fill")!, p);
   }
 
+  /**
+   * The CLI's one-time "turn sentence listening on" reminder (sentences.ts
+   * sentenceNudgeDue): asked once per visit to this screen, and the flag it
+   * consumes is the CLI's own, so a crossing announced on either side is not
+   * announced again on the other. Kept up for the rest of the visit, since a
+   * reminder that vanished with the next card would be easy to miss.
+   */
+  let nudge = sentenceNudgeDue(ctx.db);
+  if (nudge) ctx.save();
+  function sentenceNotice(): HTMLElement | null {
+    if (!nudge) return null;
+    const el = h("div", { class: "notice", "data-testid": "sentence-nudge" },
+      h("p", null, h("strong", null, "Sentence listening is ready. "),
+        `${nudge.withSentence} of your ${nudge.listening} listening cards (${nudge.pct}%) can now play a whole sentence `
+        + "in which you know every other word."),
+      h("div", { class: "btn-row" },
+        h("button", { class: "btn", type: "button", onclick: () => {
+          setSetting(ctx.db, SENTENCE_SETTING, "1");
+          ctx.save();
+          nudge = null;
+          el.remove();
+          ctx.toast("Sentence listening is on. Settings → Audio turns it off.");
+        } }, "Turn it on"),
+        h("button", { class: "btn ghost", type: "button", onclick: () => { nudge = null; el.remove(); } }, "Not now")));
+    return el;
+  }
+
   function audioNotice(waiting: number): HTMLElement | null {
     if (ctx.audio.ok) return null;
     return h("div", { class: "notice" },
@@ -167,7 +196,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       disposers.push(() => clearTimeout(t));
     }
     mount(root,
-      header(), audioNotice(waiting),
+      header(), audioNotice(waiting), sentenceNotice(),
       h("section", { class: "card empty" },
         h("h2", null, n.title),
         // Cards still to come today are relearning steps (a miss, or a word
@@ -223,7 +252,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
         ? h("p", { class: "muted small" },
             `${s.freezes} streak freeze${s.freezes === 1 ? "" : "s"} saved: a missed day won't end your streak.`)
         : null);
-    mount(root, header(), audioNotice(waiting), card,
+    mount(root, header(), audioNotice(waiting), sentenceNotice(), card,
       h("div", { class: "actions sticky" },
         h("button", { class: "btn ghost", type: "button", onclick: next }, "Check again")));
     enter(card);
@@ -264,11 +293,12 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       next();
     } }, "Got it");
     mount(root,
-      header(), audioNotice(waiting),
+      header(), audioNotice(waiting), sentenceNotice(),
       h("section", { class: "card" },
         badge(q),
         h("p", { class: "instruction" }, "New word: study it. It will be tested in about ten minutes."),
-        revealBlock(q.reveal, revealExtras(ctx.db), hintPolicy("teach"))),
+        revealBlock(q.reveal, revealExtras(ctx.db), hintPolicy("teach")),
+        exampleBlock(ctx, q)),
       h("div", { class: "actions sticky" }, play, got));
     focusIfPointer(got);
     if (q.audioText) void say(q.audioText);
@@ -341,7 +371,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
         : null;
 
     mount(root,
-      header(), audioNotice(waiting),
+      header(), audioNotice(waiting), sentenceNotice(),
       h("section", { class: "card" }, badge(q), h("p", { class: "instruction" }, q.instruction), stimulus),
       body, feedback, actions);
     actions.append(dontKnow);
@@ -396,6 +426,8 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       const hint = hintPolicy(r.correct ? "right" : "wrong", r.stabilityBefore);
       mount(feedback, h("div", { class: `result ${r.correct ? "ok" : "bad"}` },
         verdict, revealBlock(r.reveal, revealExtras(ctx.db), hint),
+        // Only now, with the answer shown: see example.ts.
+        exampleBlock(ctx, q),
         h("p", { class: "muted" }, `Next review in ${r.intervalHuman}`)));
       enter(feedback.firstElementChild);
       // The verdict lands below the choices, often under the fold on a phone.
@@ -423,7 +455,8 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
               "so this card was not graded. Answering it now would grade a guess."),
             h("button", { class: "link", type: "button", onclick: () => ctx.openVoiceSettings() },
               "Install Japanese voice data")),
-          revealBlock(q.reveal, revealExtras(ctx.db))),
+          revealBlock(q.reveal, revealExtras(ctx.db)),
+          exampleBlock(ctx, q)),
         h("div", { class: "actions sticky" },
           h("button", { class: "btn primary big", type: "button", onclick: next }, "Continue without listening")));
     }
