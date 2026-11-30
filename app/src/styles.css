@@ -355,6 +355,7 @@ h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: var(--muted); font-weight: 
 .kf-out { font-size: .75rem; color: var(--muted); margin: .45rem 0 0; }
 .kf-list.out .kf-w { color: var(--muted); }
 .cf { padding: .1rem 0; }
+.cf-tip { flex-basis: 100%; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
 .cf-why {
   font-size: .75rem; padding: 0 .45rem; border-radius: 999px; line-height: 1.6;
   background: var(--warn-bg); color: var(--warn);

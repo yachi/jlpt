@@ -26,7 +26,7 @@ export interface KanjiInfo {
 export type KanjiIndex = Readonly<Record<string, KanjiInfo>>;
 
 /** A linked bank word in data/related.json: expression, reading, short meaning. */
-export interface Link { e: string; r: string; m: string; why?: string }
+export interface Link { e: string; r: string; m: string; why?: string; tip?: string }
 
 export interface Related { family?: Record<string, Link[]>; confuse?: Link[] }
 export type RelatedIndex = Readonly<Record<string, Related>>;
@@ -120,6 +120,25 @@ export function whyLabel(why: string | undefined): Why {
   const m = why?.match(/^(.+) looks like (.+)$/);
   if (m) return { kind: "shape", zh: "字形近", en: `${m[1]} looks like ${m[2]}` };
   return { kind: "near", zh: "易混", en: why ?? "" };
+}
+
+/**
+ * Hand-written notes on telling a pair apart (data/confusion-tips.tsv: the
+ * word, then the word it is confused with, then the note), laid onto the
+ * matching data/related.json links as `tip`. Kept apart from related.json
+ * because tools/jisho.ts rewrites that file; a row with no matching link is
+ * dropped, since the panel only ever shows linked words.
+ */
+export function withTips(related: RelatedIndex, tsv: string): RelatedIndex {
+  const out: Record<string, Related> = { ...related };
+  for (const line of tsv.split(/\r?\n/).slice(1)) {
+    const [e, r, oe, or, tip] = line.split("\t");
+    if (!e || !r || !oe || !or || !tip) continue;
+    const entry = out[wordKey(e, r)];
+    if (!entry?.confuse?.some((l) => l.e === oe && l.r === or)) continue;
+    out[wordKey(e, r)] = { ...entry, confuse: entry.confuse.map((l) => (l.e === oe && l.r === or ? { ...l, tip: tip.trim() } : l)) };
+  }
+  return out;
 }
 
 export interface Confusion extends Link { why: string; label: Why }

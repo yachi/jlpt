@@ -292,5 +292,6 @@ function confuseBlock(related: RelatedIndex, expression: string, reading: string
       c.r !== c.e ? h("span", { class: "cf-r", lang: "ja" }, c.r) : null,
       h("span", { class: "cf-m" }, c.m),
       h("span", { class: `cf-why why-${c.label.kind}` },
-        h("span", { lang: "zh-Hant" }, c.label.zh), " ", c.label.en)))));
+        h("span", { lang: "zh-Hant" }, c.label.zh), " ", c.label.en),
+      c.tip ? h("span", { class: "cf-tip", lang: "zh-HK" }, c.tip) : null))));
 }

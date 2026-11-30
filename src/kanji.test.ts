@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { bankEntries } from "./bank";
 import {
   confusionsFor, examplesOutside, familyFor, kanjiOf, kataToHira, kunText, readingsFor, splitKun, strokeStart,
-  whyLabel, wordKey, type KanjiIndex, type KanjiInfo, type RelatedIndex,
+  whyLabel, withTips, wordKey, type KanjiIndex, type KanjiInfo, type RelatedIndex,
 } from "./kanji";
 
 const data = (f: string) => readFileSync(new URL(`../data/${f}`, import.meta.url), "utf8");
@@ -24,6 +24,19 @@ describe("bundled kanji data", () => {
   test("every stroke path starts with a moveto the panel can number", () => {
     const bad = Object.entries(strokes).flatMap(([k, ds]) => ds.filter((d) => !strokeStart(d)).map(() => k));
     expect(bad).toEqual([]);
+  });
+
+  test("every confusion-tips.tsv row lands on a related.json link", () => {
+    const tsv = data("confusion-tips.tsv");
+    const rows = tsv.trim().split("\n").slice(1).map((l) => l.split("\t"));
+    const tipped = withTips(related, tsv);
+    const missed = rows.filter(([e, r, oe, or, tip]) =>
+      tipped[wordKey(e!, r!)]?.confuse?.find((l) => l.e === oe && l.r === or)?.tip !== tip);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(missed).toEqual([]);
+    expect(confusionsFor(tipped, "居る", "いる")[0]!.tip).toContain("要らない");
+    // The input index is left as it was.
+    expect(related[wordKey("居る", "いる")]!.confuse![0]!.tip).toBeUndefined();
   });
 
   test("related.json keys and links name real bank words", () => {

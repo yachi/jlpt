@@ -10,7 +10,8 @@
  */
 import kanjiJson from "../../../data/kanji.json?raw";
 import relatedJson from "../../../data/related.json?raw";
-import type { KanjiIndex, RelatedIndex } from "../../../src/kanji";
+import tipsTsv from "../../../data/confusion-tips.tsv?raw";
+import { withTips, type KanjiIndex, type RelatedIndex } from "../../../src/kanji";
 
 export const kanji: KanjiIndex = JSON.parse(kanjiJson);
-export const related: RelatedIndex = JSON.parse(relatedJson);
+export const related: RelatedIndex = withTips(JSON.parse(relatedJson), tipsTsv);
