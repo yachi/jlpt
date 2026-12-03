@@ -9,7 +9,7 @@ import { getSetting, setSetting, MODES, type Mode } from "../../../src/schema";
 import { parseModeWeights } from "../../../src/quiz";
 import { sentenceCoverage, SENTENCE_SETTING } from "../../../src/sentences";
 import { APP_HAPTICS_KEY, APP_SOUND_KEY, APP_STREAK_KEY } from "./fx";
-import { APP_CANTONESE_KEY, APP_MNEMONIC_KEY, APP_ROMAJI_KEY } from "./extras";
+import { APP_CANTONESE_KEY, APP_MNEMONIC_KEY, APP_ORIGIN_KEY, APP_ROMAJI_KEY } from "./extras";
 import { APP_EXAMPLE_KEY } from "./example";
 import { APP_CONFUSE_KEY, APP_KANJI_KEY } from "./kanji-panel";
 import { h, mount } from "./dom";
@@ -194,6 +194,8 @@ export function settingsScreen(ctx: Ctx, root: HTMLElement): () => void {
           APP_CANTONESE_KEY, "1"),
         toggle("記法 Memory hint", "A Cantonese sound-alike in a short scene, or the kanji's Cantonese reading. Shown when a word is taught and after a miss; one tap away otherwise.",
           APP_MNEMONIC_KEY, "1"),
+        toggle("來源 Origin", "For words whose kanji or katakana mislead: native readings (手紙 てがみ), false friends (勉強), and where a loanword came from (パン ← Portuguese pão).",
+          APP_ORIGIN_KEY, "1"),
         toggle("例文 Example sentence", "One short sentence using the word, with its English and a ▶ to hear it. Shown when a word is taught and after you answer, never during a question.",
           APP_EXAMPLE_KEY, "1"),
         toggle("漢字 Kanji", "Each kanji's meaning, readings, stroke order and other words that use it. Shown once a word is revealed.",
