@@ -3,6 +3,7 @@
  * of buttons and text, and a framework would be most of the bundle.
  */
 import { hintRuns, type HintPolicy, type Mnemonic } from "../../../src/mnemonics";
+import { ORIGIN_LABEL, type Origin } from "../../../src/origins";
 
 type Attr = string | number | boolean | null | undefined | ((ev: Event) => void);
 type Child = Node | string | number | null | undefined | false;
@@ -48,6 +49,8 @@ export interface RevealExtras {
   cantonese(expression: string, reading: string): string | null;
   /** The memory hint, or null when there is none or hints are off. */
   mnemonic?(expression: string, reading: string): Mnemonic | null;
+  /** Where the word comes from or why its kanji mislead, or null. */
+  origin?(expression: string, reading: string): Origin | null;
 }
 
 /**
@@ -63,12 +66,23 @@ export function hintBlock(m: Mnemonic, policy: HintPolicy): HTMLElement | null {
     h("summary", null, "記法 Memory hint"), body);
 }
 
+/**
+ * The origin note: one short line, shown whenever the word is revealed after
+ * the question (never while it is asked: 手紙's note gives away てがみ).
+ * Plain text, not folded, because it is short and is not a recall crutch.
+ */
+export function originBlock(o: Origin): HTMLElement {
+  return h("p", { class: `origin origin-${o.kind}`, lang: "zh-HK" },
+    h("span", { class: "origin-label" }, ORIGIN_LABEL[o.kind]), " ", o.note);
+}
+
 export function revealBlock(reveal: string, extras?: RevealExtras, hint: HintPolicy = "hidden"): HTMLElement {
   const p = parseReveal(reveal);
   if (!p) return h("div", { class: "reveal" }, h("p", { class: "pre" }, reveal));
   const romaji = extras?.romaji(p.reading) ?? null;
   const yue = extras?.cantonese(p.expression, p.reading) ?? null;
   const m = hint === "hidden" ? null : extras?.mnemonic?.(p.expression, p.reading) ?? null;
+  const o = hint === "hidden" ? null : extras?.origin?.(p.expression, p.reading) ?? null;
   return h("div", { class: "reveal" },
     h("div", { class: "reveal-word", lang: "ja" },
       h("span", { class: "jp-lg" }, p.expression),
@@ -76,6 +90,7 @@ export function revealBlock(reveal: string, extras?: RevealExtras, hint: HintPol
     romaji ? h("p", { class: "reveal-romaji", lang: "ja-Latn" }, romaji) : null,
     h("p", { class: "reveal-meaning" }, p.meaning),
     yue ? h("p", { class: "reveal-yue", lang: "zh-HK" }, yue) : null,
+    o ? originBlock(o) : null,
     m ? hintBlock(m, hint) : null,
     p.extra ? h("p", { class: "pre jp", lang: "ja" }, p.extra) : null);
 }

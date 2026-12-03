@@ -58,3 +58,5 @@ Built by `bun tools/jisho.ts build` and shown in the app's kanji panel and
 - Stroke order paths in strokes.json: [KanjiVG](https://kanjivg.tagaini.net)
   by Ulrich Apel, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 - related.json is derived from the two above and this project's word lists.
+- origins.tsv: word-origin notes drafted with Gemini (Antigravity CLI) and checked by hand;
+  the kun/熟字訓 candidates come from tools/origins.ts over kanji.json.

@@ -238,6 +238,9 @@ h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: var(--muted); font-weight: 
 .hint[open] > summary::before { content: "▾ "; }
 .hint-text { font-family: "Noto Sans HK", "Noto Sans CJK HK", "Noto Sans TC", sans-serif; font-size: 1.05rem; margin: .25rem 0 0; overflow-wrap: anywhere; line-height: 1.45; }
 .hint-key { font-weight: 700; color: var(--accent); }
+.origin { font-family: "Noto Sans HK", "Noto Sans CJK HK", "Noto Sans TC", sans-serif; font-size: .95rem; margin: .45rem 0 0; overflow-wrap: anywhere; line-height: 1.45; }
+.origin-label { display: inline-block; font-size: .75rem; padding: .05rem .4rem; border-radius: .6rem; background: var(--chip, rgba(127,127,127,.15)); color: var(--muted); margin-right: .2rem; vertical-align: .1em; }
+.origin-false .origin-label, .origin-kun .origin-label, .origin-jukujikun .origin-label { color: var(--accent); }
 .reveal-yue { font-family: "Noto Sans HK", "Noto Sans CJK HK", "Noto Sans TC", sans-serif; font-size: 1.1rem; margin: .15rem 0 0; overflow-wrap: anywhere; }
 
 /* Example sentence (ui/example.ts): set off from the word by a rule, ▶ on the
