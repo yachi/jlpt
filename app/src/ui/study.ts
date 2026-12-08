@@ -11,7 +11,7 @@ import { grade, hasAudioStimulus, introduceCard, humanInterval, DONT_KNOW,
 import { romajiToKana } from "../../../src/romaji";
 import { hintPolicy } from "../../../src/mnemonics";
 import { h, mount, revealBlock } from "./dom";
-import { revealExtras } from "./extras";
+import { revealExtras, questionCantoneseFor } from "./extras";
 import { exampleBlock } from "./example";
 import { sentenceNudgeDue, SENTENCE_SETTING } from "../../../src/sentences";
 import { wordDetails, preloadWordDetails } from "./kanji-panel";
@@ -275,7 +275,8 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
     return h("div", { class: "badge-row" },
       h("span", { class: `badge lv-${q.level.toLowerCase()}` }, q.level),
       h("span", { class: `badge mode-${q.mode}` }, MODE_LABEL[q.mode]),
-      q.isNew ? h("span", { class: "badge new" }, "NEW") : null);
+      q.isNew ? h("span", { class: "badge new" }, "NEW") : null,
+      q.isLeech ? h("span", { class: "badge warn" }, "RE-STUDY") : null);
   }
 
   // ------------------------------------------------------------ teach first
@@ -290,14 +291,18 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       const { due } = introduceCard(ctx.db, q.itemId, q.mode);
       ctx.save();
       haptic(ctx.db, "tick");
-      ctx.toast(`First test in ${humanInterval(due - Date.now())}`);
+      ctx.toast(`${q.isLeech ? "Test again" : "First test"} in ${humanInterval(due - Date.now())}`);
       next();
     } }, "Got it");
     mount(root,
       header(), audioNotice(waiting), sentenceNotice(),
       h("section", { class: "card" },
         badge(q),
-        h("p", { class: "instruction" }, "New word: study it. It will be tested in about ten minutes."),
+        h("p", { class: "instruction" }, q.isLeech
+          ? "Missed several times: study it again. It will be tested in about ten minutes."
+          : "New word: study it. It will be tested in about ten minutes."),
+        // hintPolicy("teach") is "open", so both new words and re-taught
+        // leeches show the memory hint unfolded immediately.
         revealBlock(q.reveal, revealExtras(ctx.db), hintPolicy("teach")),
         exampleBlock(ctx, q),
         wordDetails(ctx.db, q.reveal, "teach")),
@@ -316,6 +321,9 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
     const actions = h("div", { class: "actions sticky" });
     const choiceButtons: HTMLButtonElement[] = [];
     const isJaChoice = q.mode === "reading";
+    // Cantonese translation only (never memory hints): production prompt and
+    // meaning/listening choices; reading cards get none so readings don't leak.
+    const qYue = questionCantoneseFor(ctx.db, q);
 
     const submit = (response: string) => {
       if (answered) return;
@@ -336,9 +344,15 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       body = h("div", { class: "choices" }, q.choices.map((c, i) => {
         // Choice indices are 0-based in grade(); cli.ts subtracts 1 from what
         // the learner typed. Here the button IS the index.
+        const yue = qYue.choices?.[i];
+        const label = yue
+          ? h("span", { class: "choice-body" },
+              h("span", { class: "choice-t" }, c),
+              h("span", { class: "choice-yue", lang: "zh-HK" }, yue))
+          : h("span", { class: isJaChoice ? "choice-t jp" : "choice-t", lang: isJaChoice ? "ja" : null }, c);
         const b = h("button", { class: "choice", type: "button", onclick: () => submit(String(i)) },
           h("span", { class: "choice-n" }, String(i + 1)),
-          h("span", { class: isJaChoice ? "choice-t jp" : "choice-t", lang: isJaChoice ? "ja" : null }, c));
+          label);
         choiceButtons.push(b);
         return b;
       }));
@@ -369,6 +383,7 @@ export function studyScreen(ctx: Ctx, root: HTMLElement): () => void {
       : q.prompt
         ? h("div", { class: "prompt" },
             h("p", { class: q.mode === "production" ? "prompt-en" : "prompt-jp jp", lang: q.mode === "production" ? "en" : "ja" }, q.prompt),
+            qYue.prompt ? h("p", { class: "prompt-yue", lang: "zh-HK" }, qYue.prompt) : null,
             q.promptReading ? h("p", { class: "jp-reading", lang: "ja" }, q.promptReading) : null)
         : null;
 

@@ -9,7 +9,7 @@
  */
 import type { Db } from "../../../src/sqlite";
 import { nextQuestion, dueCount, humanInterval, introducedByMode, modePriority,
-  parseModeWeights, type Question } from "../../../src/quiz";
+  parseModeWeights, newCardsHeldBack, type Question } from "../../../src/quiz";
 import { getSetting, MODES, type Mode } from "../../../src/schema";
 import type { Level } from "./context";
 
@@ -26,7 +26,9 @@ export function pickQuestion(db: Db, level: Level, mode: Mode | "any", canHear: 
   if (mode !== "any") return { q: nextQuestion(db, { level, mode, now }), listeningWaiting };
 
   const first = nextQuestion(db, { level, mode, now });
-  if (!first || first.mode !== "listening") return { q: first, listeningWaiting };
+  // Fall through on null too: taught listening cards this learner cannot hear
+  // can fill the pending cap for "any" while each other mode still has room.
+  if (first && first.mode !== "listening") return { q: first, listeningWaiting };
 
   const candidates = MODES.filter((m) => m !== "listening")
     .map((m) => nextQuestion(db, { level, mode: m, now }))
@@ -65,6 +67,14 @@ export function nothingDue(db: Db, now = Date.now()): { title: string; detail: s
   const soonest = db.query<{ due: number | null }, [number]>(
     "SELECT MIN(due) AS due FROM cards WHERE introduced = 1 AND due > ?").get(now)?.due ?? null;
   const wait = soonest ? humanInterval(soonest - now) : null;
+  const held = newCardsHeldBack(db);
+  if (s.unseen > 0 && held !== null) {
+    return {
+      title: wait ? `Next card in ${wait}` : "Come back later",
+      detail: `${held} words you studied wait for their first test. New words resume after you answer them.`,
+      soonest,
+    };
+  }
   if (s.unseen > 0) {
     return {
       title: wait ? `Next card in ${wait}` : "Come back tomorrow",

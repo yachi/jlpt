@@ -1,6 +1,6 @@
 import type { Db } from "./sqlite";
 import { Scheduler, newCard, type Card, type Rating } from "./fsrs";
-import { distractors, homophoneGlosses, displayGloss, productionPrompt, type Item } from "./bank";
+import { distractors, distractorEntries, homophoneGlosses, displayGloss, productionPrompt, type Item } from "./bank";
 import { MODES, MODE_SECTION, getSetting, type Mode } from "./schema";
 import { readingKey } from "./romaji";
 import { pickSentence, sentencesEnabled, decrementUnheardFor, type SentenceStimulus } from "./sentences";
@@ -65,16 +65,27 @@ export function introducedByMode(db: Db): Record<Mode, number> {
   return counts;
 }
 
+export interface ChoiceItem {
+  expression: string;
+  reading: string;
+}
+
 export interface Question {
   itemId: number;
   mode: Mode;
   level: string;
   /**
-   * This word has never been shown, so it should be TAUGHT rather than asked.
-   * The caller presents `reveal` and calls introduceCard(); grading a first
-   * sight of a word measures nothing. Off via the `teach_new_first` setting.
+   * This word should be TAUGHT rather than asked (either never shown before, or
+   * a leech being re-taught after repeated lapses). The caller presents `reveal`
+   * and calls introduceCard(); grading a first sight or a stuck leech measures
+   * nothing. For new cards, off via the `teach_new_first` setting.
    */
   teachFirst?: boolean;
+  /**
+   * True when `teachFirst` was triggered by the leech rule (>= LEECH_LAPSES
+   * rating-1 reviews since introduced_at) rather than a brand-new card.
+   */
+  isLeech?: boolean;
   /** Human-readable instruction. */
   instruction: string;
   /** Text shown on screen. Empty for listening (audio only). */
@@ -102,6 +113,14 @@ export interface Question {
   sentenceId?: number;
   /** MC options; empty for typed production. */
   choices: string[];
+  /**
+   * Parallel to `choices` on `meaning` and `listening`: the bank item each
+   * English choice gloss came from, so the UI can look up the matching
+   * Cantonese gloss per option (never the target's for a distractor). Omitted
+   * on `reading` (where a gloss can leak the reading of homographs like 開く)
+   * and `production`. Kept parallel so `choices` stays `string[]` for the CLI.
+   */
+  choiceItems?: ChoiceItem[];
   answerIndex: number;
   /** Correct answer as text (for typed grading + feedback). */
   answer: string;
@@ -139,14 +158,22 @@ export function dueCount(db: Db, now = Date.now()) {
   return { due, learned, total, unseen: total - learned };
 }
 
-function newIntroducedToday(db: Db, now = Date.now()): number {
+export function newIntroducedToday(db: Db, now = Date.now()): number {
   const startOfDay = new Date(now).setHours(0, 0, 0, 0);
   // cards.introduced_at, not the review log: the budget is spent when a word is
   // SHOWN, and with teach-first a card can be introduced today and not tested
   // until tomorrow. Counting first reviews would hand out unlimited new words
   // to anyone who stops before the follow-up test.
+  //
+  // A re-taught leech also moves introduced_at to now, but it is not a new
+  // word: it has reviews from before that moment. Without this exclusion,
+  // re-teaching the phone's five leeches spent a whole default budget of 5.
   return db.query<{ n: number }, [number]>(
-    "SELECT COUNT(*) AS n FROM cards WHERE introduced_at >= ?").get(startOfDay)!.n;
+    `SELECT COUNT(*) AS n FROM cards c
+      WHERE c.introduced_at >= ?
+        AND NOT EXISTS (SELECT 1 FROM reviews r
+                         WHERE r.item_id = c.item_id AND r.mode = c.mode AND r.ts < c.introduced_at)`,
+  ).get(startOfDay)!.n;
 }
 
 /**
@@ -161,7 +188,89 @@ function newIntroducedToday(db: Db, now = Date.now()): number {
 export const INTRODUCE_DELAY_MS = 600_000;
 
 /**
- * Show a new word for the first time, without testing it.
+ * Maximum taught cards waiting for their first test before pausing new
+ * introductions.
+ *
+ * Evidence from the learner's phone DB (839 reviews, 146 misses): 44/146 misses
+ * (30.1%) were the FIRST test of a card. The learner tapped through ~20 teach
+ * cards ~2 s apart and closed the app before the 10-minute INTRODUCE_DELAY_MS
+ * passed; first tests <1h after teaching scored 79.7%, 1h–24h dropped to 69.5%,
+ * and >7d dropped to 60.0%. Capping the untested queue at 4 stops a session
+ * from out-teaching what it will actually test.
+ */
+export const MAX_PENDING_TAUGHT = 4;
+
+/**
+ * Lapses (rating 1) since `cards.introduced_at` that mark a card as a leech.
+ *
+ * Evidence from the learner's phone DB (839 reviews, 146 misses): just 4
+ * production cards — あそこ(12 lapses), あれ(12), 上げる(9), 開く(7) — caused
+ * 40/146 misses (27.4% of all misses). Each had FSRS difficulty pegged at
+ * D≈9.97 and stability S≈0, so it came back daily only to be missed again.
+ * Counting directly from `reviews` (no separate counter column) lets a leech
+ * reset cleanly via introduceCard(), which clears D/S and advances
+ * `introduced_at` so the count restarts from zero.
+ */
+export const LEECH_LAPSES = 6;
+
+/**
+ * Cards that have been taught (`introduced = 1`) and still have no review row
+ * since they were last introduced (`introduced_at`). Re-taught leeches have
+ * their `introduced_at` moved forward, so they count here too until tested.
+ */
+export function pendingTaughtCount(
+  db: Db, filter: { level?: "N5" | "N4" | "both"; mode?: Mode | "any" } = {},
+): number {
+  // Scoped to the same filter as the caller: a learner studying production only,
+  // or with no Japanese voice, never sees the waiting listening cards, so those
+  // must not hold back new production cards forever.
+  const level = filter.level ?? "both", mode = filter.mode ?? "any";
+  const params: string[] = [];
+  if (level !== "both") params.push(level);
+  if (mode !== "any") params.push(mode);
+  return db.query<{ n: number }, string[]>(
+    `SELECT COUNT(*) AS n FROM cards c JOIN items i ON i.id = c.item_id
+      WHERE c.introduced = 1
+        AND c.introduced_at IS NOT NULL${level === "both" ? "" : " AND i.level = ?"}${mode === "any" ? "" : " AND c.mode = ?"}
+        AND NOT EXISTS (
+          SELECT 1 FROM reviews r
+           WHERE r.item_id = c.item_id AND r.mode = c.mode
+             AND r.ts >= c.introduced_at
+        )`,
+  ).get(...params)!.n;
+}
+
+/**
+ * Why no new card came: the daily limit, or MAX_PENDING_TAUGHT taught cards
+ * still waiting for their first test. The two need different advice, and
+ * "raise the limit" does nothing for the second.
+ */
+export function newCardsHeldBack(db: Db): number | null {
+  const n = pendingTaughtCount(db);
+  return n >= MAX_PENDING_TAUGHT ? n : null;
+}
+
+/**
+ * Whether a card is a leech: >= LEECH_LAPSES rating-1 reviews since its last
+ * introduction (`cards.introduced_at`). Derived from `reviews`, not a counter.
+ */
+export function isLeech(db: Db, itemId: number, mode: Mode): boolean {
+  const n = db.query<{ n: number }, [number, string]>(
+    `SELECT COUNT(*) AS n
+       FROM cards c
+       JOIN reviews r ON r.item_id = c.item_id AND r.mode = c.mode
+      WHERE c.item_id = ? AND c.mode = ?
+        AND c.introduced = 1
+        AND r.rating = 1
+        AND r.ts >= COALESCE(c.introduced_at, 0)`,
+  ).get(itemId, mode)?.n ?? 0;
+  return n >= LEECH_LAPSES;
+}
+
+/**
+ * Show a word without testing it — either for the first time, or to re-teach a
+ * leech that has accumulated >= LEECH_LAPSES rating-1 reviews since its last
+ * introduction.
  *
  * A brand-new card was previously served as a blind four-choice quiz: the
  * learner had never seen the word, so "I don't know" was the only honest answer
@@ -169,19 +278,40 @@ export const INTRODUCE_DELAY_MS = 600_000;
  * writes NO review row -- there is nothing to record about a question that was
  * never asked.
  *
- * The stored state is exactly newCard(): NULL stability, `learning`, step 0. So
- * the first real review still runs as a first review, and the scheduler needs
- * no special case.
+ * The stored state is exactly newCard(): NULL stability, NULL difficulty,
+ * `learning`, step 0, and `introduced_at = now`. For a new card, the first real
+ * review runs as a first review; for a leech, this clears the pegged D≈10 and
+ * restarts the lapse count from zero. Healthy already-introduced cards are left
+ * untouched so a duplicate or accidental call cannot reset progress.
  */
 export function introduceCard(
   db: Db, itemId: number, mode: Mode, now = Date.now(),
 ): { due: number } {
   const due = now + INTRODUCE_DELAY_MS;
-  db.query(
-    `UPDATE cards SET introduced = 1, introduced_at = ?, state = 'learning', step = 0,
-                      stability = NULL, difficulty = NULL, last_review = NULL, due = ?
-      WHERE item_id = ? AND mode = ? AND introduced = 0`,
-  ).run(now, due, itemId, mode);
+  db.transaction(() => {
+    const prev = db.query<{ introduced: number; state: string }, [number, string]>(
+      "SELECT introduced, state FROM cards WHERE item_id = ? AND mode = ?",
+    ).get(itemId, mode);
+    if (!prev) return;
+    if (prev.introduced !== 0 && !isLeech(db, itemId, mode)) return;
+
+    const wasKnownByEar = mode === "listening" && prev.introduced === 1 && prev.state !== "learning";
+    db.query(
+      `UPDATE cards SET introduced = 1, introduced_at = ?, state = 'learning', step = 0,
+                        stability = NULL, difficulty = NULL, last_review = NULL, due = ?
+        WHERE item_id = ? AND mode = ?`,
+    ).run(now, due, itemId, mode);
+
+    if (wasKnownByEar) {
+      // A listening leech that had once graduated decremented sentences.n_unheard;
+      // resetting it to 'learning' means it is no longer known by ear, so restore
+      // the counter in the same transaction to keep unheardDrift() at zero.
+      db.query(
+        `UPDATE sentences SET n_unheard = n_unheard + 1
+          WHERE id IN (SELECT sentence_id FROM sentence_items WHERE item_id = ?)`,
+      ).run(itemId);
+    }
+  })();
   return { due };
 }
 
@@ -231,8 +361,13 @@ export function nextQuestion(db: Db, opts: NextOptions = {}): Question | null {
       ORDER BY c.due ASC LIMIT 1`,
   ).get(now, ...params) as (CardRow & Item) | null;
 
+  // The pending cap exists so a session does not teach more than it will test.
+  // A caller that does not teach (the mock exam passes teachNew: false) asks
+  // the card blind, so nothing waits and the cap does not apply.
+  const teachNew = opts.teachNew ?? (getSetting(db, "teach_new_first", "1") === "1");
   let isNew = false;
-  if (!row && newIntroducedToday(db, now) < newLimit) {
+  if (!row && newIntroducedToday(db, now) < newLimit
+      && (!teachNew || pendingTaughtCount(db, { level, mode }) < MAX_PENDING_TAUGHT)) {
     isNew = true;
     // Introduce easiest-first: N5 before N4, and within a level, in list order.
     // Don't introduce a second mode of a word you just saw: answering 「ああ」as
@@ -278,34 +413,57 @@ export function nextQuestion(db: Db, opts: NextOptions = {}): Question | null {
     reading: row.reading, meaning: row.meaning, has_kanji: row.has_kanji,
   };
 
+  const leech = !isNew && isLeech(db, row.item_id, row.mode);
+  // A word never shown before is taught, not asked — unless the caller opts out
+  // (the mock exam does: an exam measures, and teaching mid-sitting would both
+  // leak the answer and skip the question). A due leech is likewise re-taught
+  // instead of tested again (still suppressed when teachNew === false, i.e. exam).
+  const serveAsTeach = (isNew && teachNew) || (leech && opts.teachNew !== false);
+
   let sentence: SentenceStimulus | null = null;
-  if (row.mode === "listening" && (opts.sentences ?? sentencesEnabled(db))) {
+  if (row.mode === "listening" && !leech && (opts.sentences ?? sentencesEnabled(db))) {
     // Whether the TARGET is already known by ear decides which counter value
     // makes a sentence i+1 for it — see pickSentence().
     const targetKnown = row.introduced === 1 && row.state !== "learning";
     sentence = pickSentence(db, row.item_id, targetKnown, rng);
   }
   const q = buildQuestion(db, item, row.mode, isNew, rng, sentence);
-  // A word never shown before is taught, not asked — unless the caller opts out
-  // (the mock exam does: an exam measures, and teaching mid-sitting would both
-  // leak the answer and skip the question).
-  const teach = opts.teachNew ?? (getSetting(db, "teach_new_first", "1") === "1");
   // Always speak the READING when teaching, whatever the mode would normally
   // play. `reading` and `production` cards carry no audio at all, so a learner
   // meeting 会う for the first time would never hear it; and `meaning` plays the
   // expression, which is the kanji the TTS mispronounces — see speakableReading().
-  return isNew && teach
-    ? { ...q, teachFirst: true, audioText: speakableReading(item.reading), audioIsStimulus: false }
+  return serveAsTeach
+    ? { ...q, teachFirst: true, ...(leech ? { isLeech: true } : {}),
+        audioText: speakableReading(item.reading), audioIsStimulus: false }
     : q;
 }
 
-function shuffleWithAnswer(answer: string, wrong: string[], rng: () => number) {
+function shuffleWithAnswer<T>(answer: T, wrong: T[], rng: () => number) {
   const all = [answer, ...wrong];
   for (let i = all.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [all[i], all[j]] = [all[j]!, all[i]!];
   }
   return { choices: all, answerIndex: all.indexOf(answer) };
+}
+
+function shuffleMeaningChoices(
+  answerText: string,
+  target: Item,
+  wrongEntries: { text: string; item: Item }[],
+  rng: () => number,
+): { choices: string[]; choiceItems: ChoiceItem[]; answerIndex: number } {
+  const answer = { text: answerText, item: { expression: target.expression, reading: target.reading } };
+  const wrong = wrongEntries.map((e) => ({
+    text: e.text,
+    item: { expression: e.item.expression, reading: e.item.reading },
+  }));
+  const { choices: entries, answerIndex } = shuffleWithAnswer(answer, wrong, rng);
+  return {
+    choices: entries.map((e) => e.text),
+    choiceItems: entries.map((e) => e.item),
+    answerIndex,
+  };
 }
 
 export function buildQuestion(
@@ -323,11 +481,12 @@ export function buildQuestion(
 
   switch (mode) {
     case "meaning": {
-      const { choices, answerIndex } = shuffleWithAnswer(meaning, distractors(db, item, "meaning", 3, rng), rng);
+      const { choices, choiceItems, answerIndex } = shuffleMeaningChoices(
+        meaning, item, distractorEntries(db, item, "meaning", 3, rng), rng);
       return { ...base, instruction: "What does this mean?", prompt: item.expression,
         // Safe here: this card tests meaning, so the reading is a hint, not the answer.
         promptReading: item.reading === item.expression ? undefined : item.reading,
-        audioText: item.expression, choices, answerIndex, answer: meaning };
+        audioText: item.expression, choices, choiceItems, answerIndex, answer: meaning };
     }
     case "reading": {
       const { choices, answerIndex } = shuffleWithAnswer(item.reading, distractors(db, item, "reading", 3, rng), rng);
@@ -345,22 +504,22 @@ export function buildQuestion(
               `SELECT meaning FROM items WHERE id IN (${sentence.itemIds.join(",")})`)
             .all().map((r) => displayGloss(db, r))
           : [];
-        const { choices, answerIndex } = shuffleWithAnswer(
-          meaning,
-          distractors(db, item, "meaning", 3, rng, [...heard, ...homophoneGlosses(db, item)]),
+        const { choices, choiceItems, answerIndex } = shuffleMeaningChoices(
+          meaning, item,
+          distractorEntries(db, item, "meaning", 3, rng, [...heard, ...homophoneGlosses(db, item)]),
           rng);
         return { ...base, instruction: "Which of these did you hear? (聴解)", prompt: "",
           audioText: sentence.ja, audioIsStimulus: true, sentenceId: sentence.id,
           reveal: `${base.reveal}\n    ${sentence.ja}\n    ${sentence.en}`,
-          choices, answerIndex, answer: meaning };
+          choices, choiceItems, answerIndex, answer: meaning };
       }
       // The stimulus is the reading alone, so a homophone's gloss would be a
       // second correct answer -- see homophoneGlosses().
-      const { choices, answerIndex } = shuffleWithAnswer(
-        meaning, distractors(db, item, "meaning", 3, rng, homophoneGlosses(db, item)), rng);
+      const { choices, choiceItems, answerIndex } = shuffleMeaningChoices(
+        meaning, item, distractorEntries(db, item, "meaning", 3, rng, homophoneGlosses(db, item)), rng);
       return { ...base, instruction: "Listen, then choose the meaning. (聴解)", prompt: "",
         audioText: speakableReading(item.reading), audioIsStimulus: true,
-        choices, answerIndex, answer: meaning };
+        choices, choiceItems, answerIndex, answer: meaning };
     }
     case "production": {
       // NOT `meaning`: a short gloss does not determine a reading — see
@@ -454,8 +613,18 @@ export function checkAnswer(q: Question, response: string | number): boolean {
   return forms.some((f) => f === given || readingKey(f) === givenKey);
 }
 
-/** Thinking budget for a card whose stimulus is text already on screen. */
+/** Thinking budget for a multiple-choice card whose stimulus is text on screen. */
 export const SLOW_MS = 12_000;
+
+/**
+ * Thinking + typing budget for a production card.
+ *
+ * Production requires recalling the word AND typing kana/romaji on a phone
+ * keyboard. Since elapsed_ms logging began (2026-11-01), 22/100 correct
+ * production answers were rated Hard under the 12 s multiple-choice budget
+ * (vs 7/151 on reading), inflating FSRS difficulty on words the learner knew.
+ */
+export const PRODUCTION_SLOW_MS = 22_000;
 
 /**
  * Rough milliseconds of speech per Japanese character, at the -10% rate the
@@ -467,15 +636,17 @@ const MS_PER_CHAR = 180;
 /**
  * The "too slow" threshold for one question.
  *
- * A fixed 12s meant that listening to a 25-character sentence and answering
- * correctly was rated Hard purely for the length of the audio — the stimulus
- * has to be heard before the thinking can start. Applies to word audio too,
- * for the same reason and to a much smaller degree.
+ *   - production: PRODUCTION_SLOW_MS (22 s), to budget typing kana/romaji.
+ *   - listening (audio stimulus): SLOW_MS (12 s) plus speech length for one
+ *     play and one replay — a 25-character sentence has to be heard before
+ *     thinking can start.
+ *   - meaning / reading: SLOW_MS (12 s).
  *
  * Calibration is checkable after rollout: reviews.sentence_id records which
  * stimulus was played, so the Hard rate can be compared between the two.
  */
 export function slowThresholdFor(q: Question): number {
+  if (q.mode === "production") return PRODUCTION_SLOW_MS;
   if (!hasAudioStimulus(q)) return SLOW_MS;
   return SLOW_MS + q.audioText.length * MS_PER_CHAR * 2;
 }
@@ -503,6 +674,22 @@ export interface GradeResult {
   stabilityBefore: number | null;
 }
 
+/**
+ * What to store in `reviews.response`:
+ *   - DONT_KNOW ("?") as-is
+ *   - production: what the learner typed
+ *   - multiple choice: the chosen choice TEXT (not its shuffled 0-based index,
+ *     which would be meaningless once the question is discarded)
+ */
+function recordedResponse(q: Question, response: string | number): string {
+  const raw = String(response);
+  if (raw === DONT_KNOW || q.mode === "production") return raw;
+  const idx = Number(response);
+  return Number.isInteger(idx) && idx >= 0 && idx < q.choices.length
+    ? q.choices[idx]!
+    : raw;
+}
+
 export function grade(
   db: Db, q: Question, response: string | number, elapsedMs = 0,
   opts: { now?: number; easy?: boolean; rng?: () => number } = {},
@@ -510,6 +697,7 @@ export function grade(
   const now = opts.now ?? Date.now();
   const correct = checkAnswer(q, response);
   const rating = ratingFor(correct, elapsedMs, opts.easy, slowThresholdFor(q));
+  const loggedResponse = recordedResponse(q, response);
 
   const row = db.query<CardRow, [number, string]>(
     "SELECT * FROM cards WHERE item_id = ? AND mode = ?").get(q.itemId, q.mode);
@@ -536,8 +724,8 @@ export function grade(
           now, q.itemId, q.mode).changes;
 
     db.query(
-      "INSERT INTO reviews (item_id, mode, rating, correct, ts, elapsed_ms, sentence_id) VALUES (?,?,?,?,?,?,?)",
-    ).run(q.itemId, q.mode, rating, correct ? 1 : 0, now, elapsedMs, q.sentenceId ?? null);
+      "INSERT INTO reviews (item_id, mode, rating, correct, ts, elapsed_ms, sentence_id, response) VALUES (?,?,?,?,?,?,?,?)",
+    ).run(q.itemId, q.mode, rating, correct ? 1 : 0, now, elapsedMs, q.sentenceId ?? null, loggedResponse);
 
     // GRADUATION, not introduction. `introduced` is set on the first review,
     // while the card is still walking the learning steps — hooking there would
