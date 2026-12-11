@@ -8,7 +8,7 @@
  *
  * Read-only: nothing here writes, so it can be called on every redraw.
  */
-import { dueCount } from "../../../src/quiz";
+import { dueCount, newIntroducedToday } from "../../../src/quiz";
 import { getSetting } from "../../../src/schema";
 import type { Db } from "../../../src/sqlite";
 
@@ -99,7 +99,9 @@ export function todayPlan(db: Db, now = Date.now(), filter: PlanFilter = {}): To
   const dueNow = count("c.due <= ?", now);
   const later = count("c.due > ? AND c.due < ?", now, eod);
   const limit = Number.parseInt(getSetting(db, "new_per_day", "5"), 10);
-  const newLeft = Math.max(0, Math.min((Number.isFinite(limit) ? limit : 5) - taught, s.unseen));
+  // The budget left is the scheduler's own count (first introductions only),
+  // not `taught`, which also includes re-taught leeches.
+  const newLeft = Math.max(0, Math.min((Number.isFinite(limit) ? limit : 5) - newIntroducedToday(db, now), s.unseen));
   const teachFirst = getSetting(db, "teach_new_first", "1") === "1";
   const remaining = dueNow + later + newLeft * (teachFirst ? 2 : 1);
   const done = r.n + taught;

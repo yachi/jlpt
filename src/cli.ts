@@ -13,7 +13,7 @@ import { parseMnemonics, mnemonicForReveal, plainHint, hintPolicy, type Mnemonic
 import {
   nextQuestion, grade, dueCount, humanInterval, scheduler,
   introducedByMode, parseModeWeights, modePriority, hasAudioStimulus, DONT_KNOW,
-  introduceCard,
+  introduceCard, newCardsHeldBack,
   type Question,
 } from "./quiz";
 import { speak, synthesize, azureConfigured, readUsage, F0_MONTHLY_CHARS,
@@ -132,7 +132,11 @@ async function cmdNext() {
     const soonest = db.query<{ due: number }, [number]>(
       "SELECT MIN(due) AS due FROM cards WHERE introduced = 1 AND due > ?").get(Date.now())?.due;
     const wait = soonest ? humanInterval(soonest - Date.now()) : null;
-    const msg = s.unseen > 0
+    const held = newCardsHeldBack(db);
+    const msg = s.unseen > 0 && held !== null
+      ? `Nothing due right now. ${held} studied words wait for their first test; new words resume after you answer them.`
+        + (wait ? ` Next card in ${wait}.` : "")
+      : s.unseen > 0
       ? `Nothing due right now. Daily new-card limit (${limit}) reached`
         + (wait ? ` — next card in ${wait}.` : " — come back tomorrow.")
         + ` Raise the limit with: bun run cli set new_per_day ${limit + 4}`
@@ -162,7 +166,8 @@ async function cmdNext() {
           expression: q.prompt || q.audioText, reveal: q.reveal,
           hint: mnemonicForReveal(mnemonics, q.reveal)?.hint,
           audioPath: audio?.path, audioVoice: audio?.voice,
-          instruction: "New word — study it, then run: cli seen",
+          instruction: `${q.isLeech ? "Missed several times — study it again" : "New word — study it"}, then run: cli seen`,
+          isLeech: q.isLeech ?? false,
         },
         ...dueCount(db),
       }));
@@ -183,7 +188,7 @@ async function cmdNext() {
     return;
   }
   if (q.teachFirst) {
-    console.log(C.bold(`\n  NEW — ${q.level} · ${q.mode}`));
+    console.log(C.bold(`\n  ${q.isLeech ? "RE-STUDY (missed several times)" : "NEW"} — ${q.level} · ${q.mode}`));
     console.log(`  ${q.reveal}`);
     const hint = await hintLine(q.reveal, "teach");
     console.log(hint ? `${hint}\n` : "");
@@ -261,6 +266,18 @@ async function cmdStudy() {
   while (asked < limit) {
     const q = nextQuestion(db, { level, mode });
     if (!q) { console.log(C.yellow("\nNothing more due right now.")); break; }
+    if (q.teachFirst) {
+      // A teach card (new word, or a re-taught leech) is shown, not asked:
+      // grading it would score a question that was never posed.
+      console.log(C.bold(`\n  ${q.isLeech ? "RE-STUDY (missed several times)" : "NEW"} — ${q.level} · ${q.mode}`));
+      console.log(`  ${q.reveal}`);
+      const hint = await hintLine(q.reveal, "teach");
+      if (hint) console.log(hint);
+      if (q.audioText) await speak(q.audioText, { rate: "-10%", ...pickVoices() });
+      const { due } = introduceCard(db, q.itemId, q.mode);
+      console.log(C.dim(`  Studied. Test ${humanInterval(due - Date.now())} from now.\n`));
+      continue;
+    }
     console.log(renderQuestion(q, asked + 1));
     // One speaker per question: the exam plays the same recording twice, so a
     // replay must be the same clip, not a second roll of the dice.

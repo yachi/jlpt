@@ -223,3 +223,4 @@ Backups.backupdb
 .MobileBackups.trash
 MobileBackups.trash
 tmbootpicker.efi
+.playwright-cli/

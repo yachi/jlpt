@@ -488,14 +488,20 @@ export function homophoneGlosses(db: Db, item: Item): string[] {
     .map((r) => glossIndex(db).display(r.meaning));
 }
 
-export function distractors(
+export interface DistractorEntry {
+  text: string;
+  /** The bank item `text` came from, so callers can attach display aids (e.g. Cantonese) to the right word. */
+  item: Item;
+}
+
+export function distractorEntries(
   db: Db,
   target: Item,
   field: "meaning" | "reading",
   n: number,
   rng: () => number = Math.random,
   exclude: Iterable<string> = [],
-): string[] {
+): DistractorEntry[] {
   const gi = field === "meaning" ? glossIndex(db) : null;
   const targetVal = gi ? gi.display(target.meaning) : target.reading;
   const pool = db
@@ -518,15 +524,26 @@ export function distractors(
   const candidates = pool
     .map((c) => ({ c, key: score(c) + rng() }))
     .sort((a, b) => b.key - a.key)
-    .map(({ c }) => (gi ? gi.display(c.meaning) : c.reading));
+    .map(({ c }) => ({ text: gi ? gi.display(c.meaning) : c.reading, item: c }));
 
-  const out: string[] = [];
-  for (const v of candidates) {
-    const k = v.toLowerCase();
-    if (!v || seen.has(k)) continue;
+  const out: DistractorEntry[] = [];
+  for (const entry of candidates) {
+    const k = entry.text.toLowerCase();
+    if (!entry.text || seen.has(k)) continue;
     seen.add(k);
-    out.push(v);
+    out.push(entry);
     if (out.length === n) break;
   }
   return out;
+}
+
+export function distractors(
+  db: Db,
+  target: Item,
+  field: "meaning" | "reading",
+  n: number,
+  rng: () => number = Math.random,
+  exclude: Iterable<string> = [],
+): string[] {
+  return distractorEntries(db, target, field, n, rng, exclude).map((d) => d.text);
 }

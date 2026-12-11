@@ -24,7 +24,7 @@ const { silentSpeech } = await import("../src/platform/speech-base.ts");
 const { bankFiles, drive, snapshot, T0 } = await import("./drive.ts");
 const { seedFrom } = await import("../../src/bank.ts");
 const { initSchema, setSetting } = await import("../../src/schema.ts");
-const { nextQuestion, grade } = await import("../../src/quiz.ts");
+const { nextQuestion, grade, INTRODUCE_DELAY_MS } = await import("../../src/quiz.ts");
 
 const SQL = await initSqlJs();
 const FILES = bankFiles();
@@ -270,10 +270,14 @@ test("export -> import round-trip preserves state; bad bytes are refused and cha
   await assert.rejects(dst.importBackup(truncated));
   assert.deepEqual(snapshot(dst.db, now), intact);
 
-  // Still fully usable after the failed imports.
-  const q = nextQuestion(dst.db, { now, rng: () => 0.5 });
+  // Still fully usable after the failed imports. Ask once the taught cards are
+  // due: with MAX_PENDING_TAUGHT cards awaiting their first test, no new card is
+  // taught, so at `now` there may be nothing to serve.
+  const later = now + INTRODUCE_DELAY_MS;
+  const q = nextQuestion(dst.db, { now: later, rng: () => 0.5 });
   assert.ok(q);
-  if (!q.teachFirst) assert.equal(grade(dst.db, q, q.answerIndex, 1000, { now }).correct, true);
+  const right = q.choices.length ? q.answerIndex : q.answer;
+  if (!q.teachFirst) assert.equal(grade(dst.db, q, right, 1000, { now: later }).correct, true);
 });
 
 test("a backup written by sql.js opens in bun:sqlite with identical state (phone -> desktop)", { skip: hasBun ? false : "bun not installed" }, async () => {

@@ -61,7 +61,12 @@ export const SCHEMA_SQL = `
     -- Which stimulus was played, when it was a sentence rather than the word.
     -- Without it the review log cannot tell the two apart, and the Hard-rate
     -- check that decides whether sentences flood the queue is impossible.
-    sentence_id INTEGER
+    sentence_id INTEGER,
+    -- What the learner actually gave: the typed string on production, the
+    -- chosen choice TEXT (not its shuffled index) on multiple choice, or
+    -- DONT_KNOW ("?"). Without it the review log records that a word was missed
+    -- without recording what the learner mixed it up with.
+    response  TEXT
   );
 
   -- Sentence stimuli for listening cards. Loaded by "cli import-sentences"
@@ -132,6 +137,7 @@ export function initSchema(db: Db): void {
 export function migrate(db: Db): void {
   const reviewCols = db.query<{ name: string }, []>("PRAGMA table_info(reviews)").all().map((c) => c.name);
   if (!reviewCols.includes("sentence_id")) db.exec("ALTER TABLE reviews ADD COLUMN sentence_id INTEGER");
+  if (!reviewCols.includes("response")) db.exec("ALTER TABLE reviews ADD COLUMN response TEXT");
 
   const cardCols = db.query<{ name: string }, []>("PRAGMA table_info(cards)").all().map((c) => c.name);
   if (!cardCols.includes("introduced_at")) {

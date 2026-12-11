@@ -177,6 +177,10 @@ h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: var(--muted); font-weight: 
   overflow-wrap: anywhere; font-weight: 500;
 }
 .prompt-en { font-size: clamp(1.4rem, 6vw, 1.9rem); margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+.prompt-yue {
+  font-family: "Noto Sans HK", "Noto Sans CJK HK", "Noto Sans TC", sans-serif;
+  font-size: 1.15rem; color: var(--muted); margin: .25rem 0 0; overflow-wrap: anywhere;
+}
 .jp-reading { font-family: var(--font-ja); font-size: 1.25rem; color: var(--muted); margin: .25rem 0 0; }
 .jp-lg { font-family: var(--font-ja); font-size: clamp(2.25rem, 12vw, 3.5rem); line-height: 1.2; font-weight: 500; }
 
@@ -205,8 +209,13 @@ h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: var(--muted); font-weight: 
   display: grid; place-items: center; font-size: .85rem; font-weight: 600;
   background: var(--surface-2); color: var(--muted);
 }
+.choice-body { display: flex; flex-direction: column; min-width: 0; }
 .choice-t { font-size: 1.1rem; min-width: 0; }
 .choice-t.jp { font-size: 1.5rem; }
+.choice-yue {
+  font-family: "Noto Sans HK", "Noto Sans CJK HK", "Noto Sans TC", sans-serif;
+  font-size: .95rem; color: var(--muted); line-height: 1.35; margin-top: .1rem;
+}
 
 .produce { display: grid; gap: .5rem; margin-bottom: 1rem; }
 .kana-input {
